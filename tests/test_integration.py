@@ -398,3 +398,83 @@ async def test_config_flow_saves_an_offline_bus(hass: HomeAssistant):
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Garage"
     assert result["data"]["host"] == "192.0.2.61"
+
+
+async def test_auto_discovery_adds_answering_nodes(hass: HomeAssistant):
+    """An empty bus fills itself: addresses are probed with QUERY and the ones that answer
+    are added with a default name."""
+    entry, fake, patcher = await _setup(
+        hass, [], [FakeSlave(1), FakeSlave(4), FakeSlave(7)]
+    )
+    try:
+        # 8 probes per cycle while the bus is empty: 1..8 contain all three
+        await entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert [d[CONF_ADDRESS] for d in entry.options[CONF_DEVICES]] == [1, 4, 7]
+        assert entry.options[CONF_DEVICES][0][CONF_NAME] == "VivaNET 1"
+        assert hass.states.get("media_player.vivanet_4") is not None
+        assert hass.states.get("sensor.vivanet_devices_online").state == "3"
+        # probing silent addresses is not an error of the bus
+        assert hass.states.get("sensor.vivanet_timeouts").state == "0"
+        assert hass.states.get("sensor.vivanet_last_error").state == "unknown"
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_auto_discovery_respects_options_and_removed_nodes(hass: HomeAssistant):
+    entry, fake, patcher = await _setup(
+        hass, [dev(1, "Soggiorno")], [FakeSlave(1), FakeSlave(4), FakeSlave(7)]
+    )
+    try:
+        with (
+            patch("custom_components.vivanet.coordinator.DISCOVERY_PROBES_PER_CYCLE", 127),
+            patch("custom_components.vivanet.coordinator.DISCOVERY_TIMEOUT", 0.005),
+        ):
+            # switched off: nothing is added
+            hass.config_entries.async_update_entry(
+                entry, options={**entry.options, "auto_discovery": False}
+            )
+            await hass.async_block_till_done()
+            await entry.runtime_data.coordinator.async_refresh()
+            await hass.async_block_till_done()
+            assert [d[CONF_ADDRESS] for d in entry.options[CONF_DEVICES]] == [1]
+
+            # switched on: both are found in one lap
+            hass.config_entries.async_update_entry(
+                entry, options={**entry.options, "auto_discovery": True}
+            )
+            await hass.async_block_till_done()
+            await entry.runtime_data.coordinator.async_refresh()
+            await hass.async_block_till_done()
+            assert [d[CONF_ADDRESS] for d in entry.options[CONF_DEVICES]] == [1, 4, 7]
+
+            # removing a device keeps it out, even though it still answers
+            result = await hass.config_entries.options.async_init(entry.entry_id)
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"], {"next_step_id": "remove_device"}
+            )
+            await hass.config_entries.options.async_configure(
+                result["flow_id"], {"addresses": ["7"]}
+            )
+            await hass.async_block_till_done()
+            assert entry.options["ignored_addresses"] == [7]
+            await entry.runtime_data.coordinator.async_refresh()
+            await hass.async_block_till_done()
+            assert [d[CONF_ADDRESS] for d in entry.options[CONF_DEVICES]] == [1, 4]
+
+            # an explicit scan brings it back and clears the ignore list
+            result = await hass.config_entries.options.async_init(entry.entry_id)
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"], {"next_step_id": "scan"}
+            )
+            result = await hass.config_entries.options.async_configure(
+                result["flow_id"], {"first": 1, "last": 10}
+            )
+            await hass.config_entries.options.async_configure(result["flow_id"], {})
+            await hass.async_block_till_done()
+            assert [d[CONF_ADDRESS] for d in entry.options[CONF_DEVICES]] == [1, 4, 7]
+            assert entry.options["ignored_addresses"] == []
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()

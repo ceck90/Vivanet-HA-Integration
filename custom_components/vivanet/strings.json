@@ -99,7 +99,11 @@
           "poll_interval": "Seconds between polling cycles",
           "timeout_ms": "Reply timeout (ms)",
           "retries": "Retries per request",
-          "weather_entity": "Weather entity to broadcast to the devices"
+          "weather_entity": "Weather entity to broadcast to the devices",
+          "auto_discovery": "Discover devices automatically"
+        },
+        "data_description": {
+          "auto_discovery": "Probes the addresses with no configured device, a few per cycle, and adds the ones that answer. Devices you remove are not added again."
         }
       }
     },

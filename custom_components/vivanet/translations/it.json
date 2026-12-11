@@ -99,7 +99,11 @@
           "poll_interval": "Secondi tra un ciclo di polling e il successivo",
           "timeout_ms": "Timeout di risposta (ms)",
           "retries": "Tentativi aggiuntivi per richiesta",
-          "weather_entity": "Entità meteo da inviare ai dispositivi"
+          "weather_entity": "Entità meteo da inviare ai dispositivi",
+          "auto_discovery": "Scoperta automatica dei dispositivi"
+        },
+        "data_description": {
+          "auto_discovery": "Interroga gli indirizzi senza dispositivo configurato, pochi per ciclo, e aggiunge quelli che rispondono. I dispositivi che rimuovi non vengono riaggiunti."
         }
       }
     },

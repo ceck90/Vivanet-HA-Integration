@@ -19,6 +19,9 @@ CONF_POLL_INTERVAL = "poll_interval"
 CONF_TIMEOUT_MS = "timeout_ms"
 CONF_RETRIES = "retries"
 CONF_WEATHER_ENTITY = "weather_entity"
+CONF_AUTO_DISCOVERY = "auto_discovery"
+#: addresses the user removed on purpose: auto discovery does not add them again
+CONF_IGNORED = "ignored_addresses"
 
 # device dict keys (inside CONF_DEVICES)
 CONF_ADDRESS = "address"
@@ -39,6 +42,13 @@ DEFAULT_TIMEOUT_MS = 300
 DEFAULT_RETRIES = 2
 
 MAX_DEVICES_PER_BUS = 31
+MAX_ADDRESS = 127
+
+#: automatic discovery probes a few not yet configured addresses per polling cycle
+DISCOVERY_PROBES_PER_CYCLE = 2
+#: ... and more of them while the bus has no device at all, to fill it quickly
+DISCOVERY_PROBES_EMPTY_BUS = 8
+DISCOVERY_TIMEOUT = 0.12  # seconds; a QUERY reply takes a few ms
 #: an unreachable device is polled only once every N cycles
 UNAVAILABLE_BACKOFF_CYCLES = 6
 WEATHER_PUSH_MINUTES = 5
@@ -59,3 +69,14 @@ BUS_STATUSES = [
 ATTR_PRIORITY = "priority"
 ATTR_MESSAGE = "message"
 SERVICE_SEND_MESSAGE = "send_message"
+
+
+def new_device_entry(address: int) -> dict[str, object]:
+    """Config of a device found on the bus: the user can rename it afterwards."""
+    return {
+        CONF_ADDRESS: address,
+        CONF_NAME: f"VivaNET {address}",
+        CONF_MODEL: MODEL_FREENET,
+        CONF_DOMUS: False,
+        CONF_CA20: False,
+    }

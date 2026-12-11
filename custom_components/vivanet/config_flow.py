@@ -20,10 +20,12 @@ from . import build_transport
 from .bus import BusConnectionError, VivaNetBus, VivaNetError
 from .const import (
     CONF_ADDRESS,
+    CONF_AUTO_DISCOVERY,
     CONF_CA20,
     CONF_CONNECTION,
     CONF_DEVICES,
     CONF_DOMUS,
+    CONF_IGNORED,
     CONF_MODEL,
     CONF_NAME,
     CONF_POLL_INTERVAL,
@@ -45,6 +47,7 @@ from .const import (
     MAX_DEVICES_PER_BUS,
     MODEL_FREENET,
     MODELS,
+    new_device_entry,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -238,7 +241,12 @@ class VivaNetOptionsFlow(OptionsFlow):
                 **self.config_entry.options,
             }
             self._options[CONF_DEVICES] = list(self._options[CONF_DEVICES])
+            self._options[CONF_IGNORED] = list(self._options.get(CONF_IGNORED, []))
         return self._options
+
+    def _unignore(self, addresses: set[int]) -> None:
+        ignored: list[int] = self.options[CONF_IGNORED]
+        ignored[:] = [a for a in ignored if int(a) not in addresses]
 
     def _save(self) -> ConfigFlowResult:
         return self.async_create_entry(data=self.options)
@@ -271,6 +279,7 @@ class VivaNetOptionsFlow(OptionsFlow):
                 }
                 devices[:] = [d for d in devices if d[CONF_ADDRESS] != address] + [entry]
                 devices.sort(key=lambda d: d[CONF_ADDRESS])
+                self._unignore({address})
                 return self._save()
         return self.async_show_form(
             step_id="add_device",
@@ -312,7 +321,7 @@ class VivaNetOptionsFlow(OptionsFlow):
                     if len(devices) + len(found) >= MAX_DEVICES_PER_BUS and address not in known:
                         break
                     try:
-                        await bus.query(address, timeout=0.12, retries=0)
+                        await bus.query(address, timeout=0.12, retries=0, probe=True)
                     except VivaNetError as err:
                         if isinstance(err, BusConnectionError):
                             raise
@@ -323,15 +332,8 @@ class VivaNetOptionsFlow(OptionsFlow):
             else:
                 for address in found:
                     if address not in known:
-                        devices.append(
-                            {
-                                CONF_ADDRESS: address,
-                                CONF_NAME: f"VivaNET {address}",
-                                CONF_MODEL: MODEL_FREENET,
-                                CONF_DOMUS: False,
-                                CONF_CA20: False,
-                            }
-                        )
+                        devices.append(new_device_entry(address))
+                self._unignore(set(found))
                 devices.sort(key=lambda d: d[CONF_ADDRESS])
                 self._found = found
                 return await self.async_step_scan_done()
@@ -373,6 +375,8 @@ class VivaNetOptionsFlow(OptionsFlow):
         if user_input is not None:
             drop = {int(a) for a in user_input["addresses"]}
             devices[:] = [d for d in devices if d[CONF_ADDRESS] not in drop]
+            # do not let automatic discovery add them back; a manual scan clears this
+            self.options[CONF_IGNORED] = sorted(set(self.options[CONF_IGNORED]) | drop)
             return self._save()
         return self.async_show_form(
             step_id="remove_device",
@@ -402,6 +406,7 @@ class VivaNetOptionsFlow(OptionsFlow):
         if user_input is not None:
             for key in (CONF_POLL_INTERVAL, CONF_TIMEOUT_MS, CONF_RETRIES):
                 self.options[key] = int(user_input[key])
+            self.options[CONF_AUTO_DISCOVERY] = bool(user_input[CONF_AUTO_DISCOVERY])
             if user_input.get(CONF_WEATHER_ENTITY):
                 self.options[CONF_WEATHER_ENTITY] = user_input[CONF_WEATHER_ENTITY]
             else:
@@ -418,6 +423,9 @@ class VivaNetOptionsFlow(OptionsFlow):
             vol.Required(CONF_RETRIES, default=current[CONF_RETRIES]): vol.All(
                 vol.Coerce(int), vol.Range(min=0, max=5)
             ),
+            vol.Required(
+                CONF_AUTO_DISCOVERY, default=current.get(CONF_AUTO_DISCOVERY, True)
+            ): bool,
             vol.Optional(
                 CONF_WEATHER_ENTITY,
                 description={"suggested_value": current.get(CONF_WEATHER_ENTITY)},

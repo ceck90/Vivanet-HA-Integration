@@ -106,6 +106,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: VivaNetConfigEntry) -> b
         entry.async_on_unload(async_setup_weather_push(hass, bus, weather_entity))
 
     entry.async_on_unload(entry.add_update_listener(_async_reload))
+    coordinator.discovery_ready = True
     return True
 
 

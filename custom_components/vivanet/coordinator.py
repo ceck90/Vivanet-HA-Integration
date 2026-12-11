@@ -22,10 +22,19 @@ from .const import (
     BUS_STATUS_OFFLINE,
     BUS_STATUS_ONLINE,
     CONF_ADDRESS,
+    CONF_AUTO_DISCOVERY,
+    CONF_DEVICES,
     CONF_DOMUS,
+    CONF_IGNORED,
+    DISCOVERY_PROBES_EMPTY_BUS,
+    DISCOVERY_PROBES_PER_CYCLE,
+    DISCOVERY_TIMEOUT,
     DOMAIN,
     LINK_RETRY_MAX_SECONDS,
+    MAX_ADDRESS,
+    MAX_DEVICES_PER_BUS,
     UNAVAILABLE_BACKOFF_CYCLES,
+    new_device_entry,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -76,6 +85,9 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
         self._link_failures = 0
         self._next_link_try = 0.0
         self._last_status: str | None = None
+        self._discovery_cursor = 1
+        #: set once the entry reloads on option changes, so a discovery can take effect
+        self.discovery_ready = False
 
     # -- bus status ------------------------------------------------------------
 
@@ -163,16 +175,79 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
                     _LOGGER.info("Device %s is online", state.address)
                 self._mark_online(state)
         else:
-            if not self.devices and not self.bus.link_up:
-                # nothing to poll yet: still verify the link so the status is meaningful
-                try:
+            try:
+                if not self.devices and not self.bus.link_up:
+                    # nothing to poll yet: still verify the link so the status is meaningful
                     await self.bus.connect()
-                except BusConnectionError as err:
-                    self._link_failed(err)
-                else:
                     self._link_ok()
+                if self.link_error is None:
+                    await self._discover()
+            except BusConnectionError as err:
+                self._link_failed(err)
         self._log_status_change()
         return dict(self._state)
+
+    # -- automatic discovery -------------------------------------------------------
+
+    async def _discover(self) -> None:
+        """Probe a few addresses nobody is configured on with a QUERY.
+
+        The addresses are visited in rotation, so a full lap of the bus takes a few minutes
+        and costs little traffic. Devices that answer are added to the configuration with a
+        default name; the integration reloads to create their entities.
+        """
+        options = self.config_entry.options
+        if (
+            not self.discovery_ready
+            or not options.get(CONF_AUTO_DISCOVERY, True)
+            or len(self.devices) >= MAX_DEVICES_PER_BUS
+        ):
+            return
+        skip = (
+            set(self._by_address)
+            | {d[CONF_ADDRESS] for d in options.get(CONF_DEVICES, [])}
+            | {int(a) for a in options.get(CONF_IGNORED, [])}
+            | {self.bus.server_address}
+        )
+        budget = DISCOVERY_PROBES_PER_CYCLE if self.devices else DISCOVERY_PROBES_EMPTY_BUS
+        found: list[int] = []
+        for _ in range(MAX_ADDRESS):  # at most one lap per cycle
+            if budget <= 0 or len(self.devices) + len(found) >= MAX_DEVICES_PER_BUS:
+                break
+            address = self._discovery_cursor
+            self._discovery_cursor = address % MAX_ADDRESS + 1
+            if address in skip:
+                continue
+            budget -= 1
+            try:
+                await self.bus.query(address, timeout=DISCOVERY_TIMEOUT, retries=0, probe=True)
+            except BusConnectionError:
+                raise
+            except VivaNetError:
+                continue
+            found.append(address)
+        if found:
+            self._add_discovered(found)
+
+    def _add_discovered(self, addresses: list[int]) -> None:
+        entry = self.config_entry
+        devices = list(entry.options.get(CONF_DEVICES, []))
+        # the reload that creates the entities is asynchronous: never add a node twice
+        known = {d[CONF_ADDRESS] for d in devices}
+        addresses = [a for a in addresses if a not in known]
+        if not addresses:
+            return
+        devices += [new_device_entry(a) for a in addresses]
+        devices.sort(key=lambda d: d[CONF_ADDRESS])
+        _LOGGER.info(
+            "Bus %s: found %s on the bus; added as \"VivaNET <address>\" (rename them in the options)",
+            entry.title,
+            ", ".join(map(str, addresses)),
+        )
+        # the update listener reloads the entry, which creates the new devices
+        self.hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONF_DEVICES: devices}
+        )
 
     async def _poll_device(self, dev: dict[str, Any], state: DeviceData) -> None:
         address = state.address

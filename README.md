@@ -52,14 +52,16 @@ Two options, equivalent for the integration:
 
 1. Choose the connection type, then the **protocol version** (V3 for FREENET MK3 / FREESource MK3)
    and the **master address** (the sender address Home Assistant uses; default `0`, it must not match
-   any device).
+   any device). If the bus cannot be reached, you can **try again** or **save anyway**: the
+   integration keeps retrying in the background and the devices show as unavailable until the bus
+   answers, so you can set everything up before the wiring is done.
 2. Open *Configure* on the bus entry:
    - **Scan the bus for devices**: queries a range of addresses (~0.15 s each) and adds the ones
      that answer.
    - **Add or update a device**: name, model and two options: *Domus* (enables room
      temperature/humidity/set point) and *CA20/21* (enables the matrix inputs as sources).
-   - **Polling and weather settings**: interval, timeout, retries and, optionally, a `weather`
-     entity whose data (icon, temperature, humidity, pressure) is broadcast to the devices every
+   - **Polling and weather settings**: interval, timeout, retries, automatic discovery and,
+     optionally, a `weather` entity whose data (icon, temperature, humidity, pressure) is broadcast to the devices every
      5 minutes.
 
 ## Entities per device
@@ -73,10 +75,44 @@ Two options, equivalent for the integration:
 | `binary_sensor` | contact inputs OC1, OC2, OC3/IL; with Domus: heating and 4 auxiliary outputs (disabled) |
 | `climate` | (Domus only) room temperature, humidity and writable set point |
 
+### Bus and device status
+
+Every bus is a device of its own, with diagnostic entities:
+
+| Entity | What |
+|---|---|
+| `binary_sensor` Connection | the serial port / TCP gateway is reachable |
+| `sensor` Bus status | `online`, `degraded` (some devices do not answer), `no_response` (the link is up but nobody answers), `offline` (the link is down) |
+| `sensor` Devices online / offline | how many configured devices answer |
+| `sensor` Timeouts, Link errors, Retries | counters since Home Assistant started (retries are disabled by default) |
+| `sensor` Last error, Last reply | the last failure (with its time as attribute) and when a device last answered |
+
+Every device also has **Online** (with `failures` and `last_error` attributes) and **Last seen**.
+They stay available while the device is offline, unlike the other entities of the device.
+
+While the link is down, Home Assistant retries with a growing delay (the polling interval, doubling up
+to 60 s) instead of hammering the port or the gateway. Status changes are written to the log
+(`custom_components.vivanet`).
+
 Service `vivanet.send_message` (on a `media_player`): shows a text (max 40 characters) on the display;
 priority 0 = standby only, 1 = pop-up, 2 = priority pop-up.
 
-Home Assistant's date and time are sent to the devices on every poll.
+Home Assistant's local date and time (hour, minute, day, month, year) are sent to the devices in every
+QUERY and WRITE, i.e. on every poll.
+
+## Automatic discovery
+
+With *Discover devices automatically* on (the default), every polling cycle also sends a QUERY to a few
+addresses that have no configured device. Addresses are visited in rotation: 2 per cycle (about 5
+minutes for the whole range with the default interval), 8 per cycle while the bus has no device at all.
+A device that answers is added as "VivaNET" followed by its address (for example "VivaNET 12"); rename it and set its model and options in
+*Configure → Add or update a device*. Notes:
+
+- Probing starts only after the setup is complete and the link works.
+- A device you remove is not added again automatically; *Scan the bus for devices* (manual) adds it
+  back.
+- Failed probes do not count as bus errors.
+- The limit of 31 devices per bus applies.
 
 ## How polling works
 
