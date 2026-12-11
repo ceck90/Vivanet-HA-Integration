@@ -69,7 +69,7 @@
       },
       "scan_done": {
         "title": "Ricerca terminata",
-        "description": "Dispositivi che hanno risposto ({count}): {found}. Quelli nuovi sono stati aggiunti come \"VivaNET <indirizzo>\"; rinominali con \"Aggiungi o modifica un dispositivo\"."
+        "description": "Dispositivi che hanno risposto ({count}): {found}. Quelli nuovi sono stati aggiunti come \"VivaNET\" seguito dall'indirizzo (ad esempio \"VivaNET 12\"); rinominali con \"Aggiungi o modifica un dispositivo\"."
       },
       "remove_device": {
         "title": "Rimuovi dispositivi",

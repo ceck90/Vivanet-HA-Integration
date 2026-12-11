@@ -69,7 +69,7 @@
       },
       "scan_done": {
         "title": "Scan finished",
-        "description": "Devices that answered ({count}): {found}. New ones were added as \"VivaNET <address>\"; rename them with \"Add or update a device\"."
+        "description": "Devices that answered ({count}): {found}. New ones were added as \"VivaNET\" followed by the address (for example \"VivaNET 12\"); rename them with \"Add or update a device\"."
       },
       "remove_device": {
         "title": "Remove devices",
