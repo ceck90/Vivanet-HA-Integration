@@ -172,8 +172,12 @@ class VivaNetConfigFlow(ConfigFlow, domain=DOMAIN):
                             options=_VERSION_OPTIONS, mode=selector.SelectSelectorMode.DROPDOWN
                         )
                     ),
-                    vol.Required(CONF_SERVER_ADDRESS, default=DEFAULT_SERVER_ADDRESS): vol.All(
-                        vol.Coerce(int), vol.Range(min=0, max=127)
+                    vol.Required(
+                        CONF_SERVER_ADDRESS, default=DEFAULT_SERVER_ADDRESS
+                    ): selector.NumberSelector(
+                        selector.NumberSelectorConfig(
+                            min=0, max=127, step=1, mode=selector.NumberSelectorMode.BOX
+                        )
                     ),
                 }
             ),

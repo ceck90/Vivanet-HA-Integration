@@ -214,9 +214,12 @@ async def test_config_flow_tcp(hass: HomeAssistant):
         assert result["step_id"] == "bus"
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
-            {"name": "Piano terra", "protocol_version": "3", "server_address": 0},
+            {"name": "Piano terra", "protocol_version": "3", "server_address": 0.0},
         )
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    # the number selector returns a float: it must be stored as an integer
+    assert result["data"][CONF_SERVER_ADDRESS] == 0
+    assert isinstance(result["data"][CONF_SERVER_ADDRESS], int)
     assert result["title"] == "Piano terra"
     assert result["data"][CONF_PROTOCOL_VERSION] == 3
     assert result["data"]["host"] == "192.0.2.50"
