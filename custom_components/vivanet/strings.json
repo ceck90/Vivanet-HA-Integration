@@ -1,0 +1,149 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "VivaNET bus",
+        "description": "How is the RS485 bus connected to Home Assistant? Add one entry per physical bus.",
+        "menu_options": {
+          "serial": "USB / serial RS485 adapter",
+          "tcp": "RS485-Ethernet gateway (TCP)"
+        }
+      },
+      "serial": {
+        "title": "Serial port",
+        "description": "Pick the serial device. Prefer the stable /dev/serial/by-id/... path.",
+        "data": { "serial_port": "Serial port" }
+      },
+      "tcp": {
+        "title": "TCP gateway",
+        "description": "Gateway in transparent TCP server mode, 57600 8N1.",
+        "data": { "host": "Host", "port": "Port" }
+      },
+      "bus": {
+        "title": "Bus settings",
+        "description": "Home Assistant becomes the only master of this bus.",
+        "data": {
+          "name": "Bus name",
+          "protocol_version": "Protocol version",
+          "server_address": "Master (server) address"
+        },
+        "data_description": {
+          "protocol_version": "Selects the checksum algorithm and the available commands.",
+          "server_address": "Address used by Home Assistant as sender. It must not be used by a device."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot open the connection to the bus."
+    },
+    "abort": {
+      "already_configured": "This bus is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "VivaNET bus",
+        "menu_options": {
+          "add_device": "Add or update a device",
+          "scan": "Scan the bus for devices",
+          "remove_device": "Remove devices",
+          "settings": "Polling and weather settings"
+        }
+      },
+      "add_device": {
+        "title": "Device",
+        "description": "Entering an address that already exists updates that device.",
+        "data": {
+          "address": "Bus address (1-127)",
+          "name": "Name",
+          "model": "Model",
+          "domus": "Has Domus (room temperature / humidity / set point)",
+          "ca20_mode": "Connected to a CA20/21 matrix (enables its inputs as sources)"
+        }
+      },
+      "scan": {
+        "title": "Scan the bus",
+        "description": "Queries every address in the range. About 0.15 s per address.",
+        "data": { "first": "First address", "last": "Last address" }
+      },
+      "scan_done": {
+        "title": "Scan finished",
+        "description": "Devices that answered ({count}): {found}. New ones were added as \"VivaNET <address>\"; rename them with \"Add or update a device\"."
+      },
+      "remove_device": {
+        "title": "Remove devices",
+        "data": { "addresses": "Devices" }
+      },
+      "settings": {
+        "title": "Polling and weather",
+        "data": {
+          "poll_interval": "Seconds between polling cycles",
+          "timeout_ms": "Reply timeout (ms)",
+          "retries": "Retries per request",
+          "weather_entity": "Weather entity to broadcast to the devices"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach the bus.",
+      "too_many_devices": "A bus supports at most 31 devices."
+    }
+  },
+  "entity": {
+    "number": {
+      "tone_high": { "name": "Treble" },
+      "tone_mid": { "name": "Mid" },
+      "tone_low": { "name": "Bass" },
+      "fm_frequency": { "name": "FM frequency" }
+    },
+    "button": {
+      "seek_prev": { "name": "Previous station" },
+      "seek_next": { "name": "Next station" },
+      "album_prev": { "name": "Previous album" },
+      "album_next": { "name": "Next album" },
+      "preset_1": { "name": "Preset 1" },
+      "preset_2": { "name": "Preset 2" },
+      "preset_3": { "name": "Preset 3" },
+      "preset_4": { "name": "Preset 4" },
+      "preset_5": { "name": "Preset 5" },
+      "preset_6": { "name": "Preset 6" }
+    },
+    "sensor": {
+      "station": { "name": "Radio station" },
+      "album": { "name": "Album" },
+      "track": { "name": "Track" },
+      "room_temperature": { "name": "Room temperature" },
+      "room_humidity": { "name": "Room humidity" },
+      "dew_point": { "name": "Dew point" },
+      "spare_temp_1": { "name": "Spare temperature 1" },
+      "spare_temp_2": { "name": "Spare temperature 2" }
+    },
+    "binary_sensor": {
+      "input_1": { "name": "Input 1" },
+      "input_2": { "name": "Input 2" },
+      "input_3": { "name": "Input 3" },
+      "heating": { "name": "Heating" },
+      "output_1": { "name": "Spare output 1" },
+      "output_2": { "name": "Spare output 2" },
+      "output_3": { "name": "Spare output 3" },
+      "output_4": { "name": "Spare output 4" }
+    },
+    "climate": {
+      "room": { "name": "Room thermostat" }
+    }
+  },
+  "services": {
+    "send_message": {
+      "name": "Send message",
+      "description": "Shows a text on the display of the device.",
+      "fields": {
+        "message": { "name": "Message", "description": "Text to show (max 40 characters)." },
+        "priority": {
+          "name": "Priority",
+          "description": "0 = standby screen only, 1 = pop-up, 2 = pop-up with higher priority."
+        }
+      }
+    }
+  }
+}

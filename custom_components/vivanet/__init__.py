@@ -1,0 +1,116 @@
+"""VivaNET Bus (Vivaldi FREENET MK3 / FREESource MK3) integration.
+
+One config entry = one RS485 bus (serial adapter or TCP gateway) with its own
+protocol version and up to 31 devices.  Home Assistant is the bus master.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_HOST, CONF_PORT, Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import device_registry as dr
+from homeassistant.util import dt as dt_util
+
+from .bus import BusConnectionError, VivaNetBus
+from .const import (
+    CONF_CONNECTION,
+    CONF_DEVICES,
+    CONF_POLL_INTERVAL,
+    CONF_PROTOCOL_VERSION,
+    CONF_RETRIES,
+    CONF_SERIAL_PORT,
+    CONF_SERVER_ADDRESS,
+    CONF_TIMEOUT_MS,
+    CONF_WEATHER_ENTITY,
+    CONNECTION_SERIAL,
+    DEFAULT_POLL_INTERVAL,
+    DEFAULT_RETRIES,
+    DEFAULT_TIMEOUT_MS,
+    DOMAIN,
+)
+from .coordinator import VivaNetCoordinator
+from .transport import SerialTransport, TcpTransport, Transport
+from .weather import async_setup_weather_push
+
+PLATFORMS = [
+    Platform.MEDIA_PLAYER,
+    Platform.NUMBER,
+    Platform.SENSOR,
+    Platform.BINARY_SENSOR,
+    Platform.CLIMATE,
+    Platform.BUTTON,
+]
+
+
+@dataclass
+class VivaNetRuntimeData:
+    bus: VivaNetBus
+    coordinator: VivaNetCoordinator
+
+
+type VivaNetConfigEntry = ConfigEntry[VivaNetRuntimeData]
+
+
+def build_transport(data: dict) -> Transport:
+    if data[CONF_CONNECTION] == CONNECTION_SERIAL:
+        return SerialTransport(data[CONF_SERIAL_PORT])
+    return TcpTransport(data[CONF_HOST], data[CONF_PORT])
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: VivaNetConfigEntry) -> bool:
+    options = entry.options
+    bus = VivaNetBus(
+        build_transport(dict(entry.data)),
+        version=entry.data[CONF_PROTOCOL_VERSION],
+        server_address=entry.data[CONF_SERVER_ADDRESS],
+        timeout=options.get(CONF_TIMEOUT_MS, DEFAULT_TIMEOUT_MS) / 1000,
+        retries=options.get(CONF_RETRIES, DEFAULT_RETRIES),
+        clock=lambda: dt_util.now().replace(tzinfo=None),
+    )
+    try:
+        await bus.connect()
+    except BusConnectionError as err:
+        raise ConfigEntryNotReady(str(err)) from err
+
+    devices = list(options.get(CONF_DEVICES, []))
+    coordinator = VivaNetCoordinator(
+        hass, entry, bus, devices, options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)
+    )
+    try:
+        await coordinator.async_config_entry_first_refresh()
+    except Exception:
+        await bus.close()
+        raise
+    entry.runtime_data = VivaNetRuntimeData(bus=bus, coordinator=coordinator)
+
+    # a registry entry for the bus itself, so devices can hang below it
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+        name=entry.title,
+        manufacturer="Vivaldi",
+        model="VivaNET bus",
+    )
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    if weather_entity := options.get(CONF_WEATHER_ENTITY):
+        entry.async_on_unload(async_setup_weather_push(hass, bus, weather_entity))
+
+    entry.async_on_unload(entry.add_update_listener(_async_reload))
+    return True
+
+
+async def _async_reload(hass: HomeAssistant, entry: VivaNetConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: VivaNetConfigEntry) -> bool:
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        await entry.runtime_data.bus.close()
+    return unloaded

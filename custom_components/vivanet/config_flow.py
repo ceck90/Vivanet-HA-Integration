@@ -1,0 +1,398 @@
+"""Config flow: one entry per bus; devices are managed through the options flow."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import voluptuous as vol
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
+from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.core import callback
+from homeassistant.helpers import selector
+
+from . import build_transport
+from .bus import BusConnectionError, VivaNetBus, VivaNetError
+from .const import (
+    CONF_ADDRESS,
+    CONF_CA20,
+    CONF_CONNECTION,
+    CONF_DEVICES,
+    CONF_DOMUS,
+    CONF_MODEL,
+    CONF_NAME,
+    CONF_POLL_INTERVAL,
+    CONF_PROTOCOL_VERSION,
+    CONF_RETRIES,
+    CONF_SERIAL_PORT,
+    CONF_SERVER_ADDRESS,
+    CONF_TIMEOUT_MS,
+    CONF_WEATHER_ENTITY,
+    CONNECTION_SERIAL,
+    CONNECTION_TCP,
+    DEFAULT_POLL_INTERVAL,
+    DEFAULT_PORT,
+    DEFAULT_PROTOCOL_VERSION,
+    DEFAULT_RETRIES,
+    DEFAULT_SERVER_ADDRESS,
+    DEFAULT_TIMEOUT_MS,
+    DOMAIN,
+    MAX_DEVICES_PER_BUS,
+    MODEL_FREENET,
+    MODELS,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+_VERSION_OPTIONS = [
+    selector.SelectOptionDict(value="3", label="V3 - FREENET MK3 / FREESource MK3"),
+    selector.SelectOptionDict(value="2", label="V2 - FREE MK3"),
+    selector.SelectOptionDict(value="1", label="V1 - RC20 / FREENET / FREENET MK2 / iFREE MK2"),
+]
+
+
+def _list_serial_ports() -> list[str]:
+    try:
+        from serial.tools import list_ports  # noqa: PLC0415
+
+        return sorted(
+            {
+                p.device
+                for p in list_ports.comports()
+                if p.device
+            }
+        )
+    except Exception:  # noqa: BLE001 - port listing is only a convenience
+        return []
+
+
+def _addr_selector() -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(min=1, max=127, step=1, mode=selector.NumberSelectorMode.BOX)
+    )
+
+
+class VivaNetConfigFlow(ConfigFlow, domain=DOMAIN):
+    VERSION = 1
+
+    def __init__(self) -> None:
+        self._data: dict[str, Any] = {}
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> VivaNetOptionsFlow:
+        return VivaNetOptionsFlow()
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self.async_show_menu(step_id="user", menu_options=["serial", "tcp"])
+
+    async def async_step_serial(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            self._data = {
+                CONF_CONNECTION: CONNECTION_SERIAL,
+                CONF_SERIAL_PORT: user_input[CONF_SERIAL_PORT].strip(),
+            }
+            return await self.async_step_bus()
+        ports = await self.hass.async_add_executor_job(_list_serial_ports)
+        return self.async_show_form(
+            step_id="serial",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_SERIAL_PORT): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=ports,
+                            custom_value=True,
+                            mode=selector.SelectSelectorMode.DROPDOWN,
+                        )
+                    )
+                }
+            ),
+        )
+
+    async def async_step_tcp(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            self._data = {
+                CONF_CONNECTION: CONNECTION_TCP,
+                CONF_HOST: user_input[CONF_HOST].strip(),
+                CONF_PORT: int(user_input[CONF_PORT]),
+            }
+            return await self.async_step_bus()
+        return self.async_show_form(
+            step_id="tcp",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_HOST): str,
+                    vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(
+                        vol.Coerce(int), vol.Range(min=1, max=65535)
+                    ),
+                }
+            ),
+        )
+
+    async def async_step_bus(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            data = {
+                **self._data,
+                CONF_PROTOCOL_VERSION: int(user_input[CONF_PROTOCOL_VERSION]),
+                CONF_SERVER_ADDRESS: int(user_input[CONF_SERVER_ADDRESS]),
+            }
+            unique = (
+                data[CONF_SERIAL_PORT]
+                if data[CONF_CONNECTION] == CONNECTION_SERIAL
+                else f"{data[CONF_HOST]}:{data[CONF_PORT]}"
+            )
+            await self.async_set_unique_id(unique)
+            self._abort_if_unique_id_configured()
+
+            bus = VivaNetBus(build_transport(data))
+            try:
+                await bus.connect()
+            except BusConnectionError as err:
+                _LOGGER.debug("Cannot connect: %s", err)
+                errors["base"] = "cannot_connect"
+            else:
+                await bus.close()
+                return self.async_create_entry(
+                    title=user_input[CONF_NAME],
+                    data=data,
+                    options={
+                        CONF_DEVICES: [],
+                        CONF_POLL_INTERVAL: DEFAULT_POLL_INTERVAL,
+                        CONF_TIMEOUT_MS: DEFAULT_TIMEOUT_MS,
+                        CONF_RETRIES: DEFAULT_RETRIES,
+                    },
+                )
+
+        return self.async_show_form(
+            step_id="bus",
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_NAME, default="VivaNET"): str,
+                    vol.Required(
+                        CONF_PROTOCOL_VERSION, default=str(DEFAULT_PROTOCOL_VERSION)
+                    ): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=_VERSION_OPTIONS, mode=selector.SelectSelectorMode.DROPDOWN
+                        )
+                    ),
+                    vol.Required(CONF_SERVER_ADDRESS, default=DEFAULT_SERVER_ADDRESS): vol.All(
+                        vol.Coerce(int), vol.Range(min=0, max=127)
+                    ),
+                }
+            ),
+        )
+
+
+class VivaNetOptionsFlow(OptionsFlow):
+    """Add / update / remove devices, scan the bus, tune polling and weather."""
+
+    def __init__(self) -> None:
+        self._options: dict[str, Any] | None = None
+        self._found: list[int] = []
+
+    @property
+    def options(self) -> dict[str, Any]:
+        if self._options is None:
+            self._options = {
+                CONF_DEVICES: [],
+                CONF_POLL_INTERVAL: DEFAULT_POLL_INTERVAL,
+                CONF_TIMEOUT_MS: DEFAULT_TIMEOUT_MS,
+                CONF_RETRIES: DEFAULT_RETRIES,
+                **self.config_entry.options,
+            }
+            self._options[CONF_DEVICES] = list(self._options[CONF_DEVICES])
+        return self._options
+
+    def _save(self) -> ConfigFlowResult:
+        return self.async_create_entry(data=self.options)
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self.async_show_menu(
+            step_id="init",
+            menu_options=["add_device", "scan", "remove_device", "settings"],
+        )
+
+    # -- add / update ----------------------------------------------------------------
+
+    async def async_step_add_device(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        devices: list[dict[str, Any]] = self.options[CONF_DEVICES]
+        if user_input is not None:
+            address = int(user_input[CONF_ADDRESS])
+            is_update = any(d[CONF_ADDRESS] == address for d in devices)
+            if not is_update and len(devices) >= MAX_DEVICES_PER_BUS:
+                errors["base"] = "too_many_devices"
+            else:
+                entry = {
+                    CONF_ADDRESS: address,
+                    CONF_NAME: user_input[CONF_NAME],
+                    CONF_MODEL: user_input[CONF_MODEL],
+                    CONF_DOMUS: user_input.get(CONF_DOMUS, False),
+                    CONF_CA20: user_input.get(CONF_CA20, False),
+                }
+                devices[:] = [d for d in devices if d[CONF_ADDRESS] != address] + [entry]
+                devices.sort(key=lambda d: d[CONF_ADDRESS])
+                return self._save()
+        return self.async_show_form(
+            step_id="add_device",
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_ADDRESS): _addr_selector(),
+                    vol.Required(CONF_NAME): str,
+                    vol.Required(CONF_MODEL, default=MODEL_FREENET): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=MODELS, mode=selector.SelectSelectorMode.DROPDOWN
+                        )
+                    ),
+                    vol.Optional(CONF_DOMUS, default=False): bool,
+                    vol.Optional(CONF_CA20, default=False): bool,
+                }
+            ),
+        )
+
+    # -- scan ------------------------------------------------------------------------
+
+    async def async_step_scan(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            runtime = getattr(self.config_entry, "runtime_data", None)
+            if runtime is None:
+                return self.async_show_form(
+                    step_id="scan",
+                    errors={"base": "cannot_connect"},
+                    data_schema=vol.Schema({}),
+                )
+            bus = runtime.bus
+            first, last = int(user_input["first"]), int(user_input["last"])
+            devices: list[dict[str, Any]] = self.options[CONF_DEVICES]
+            known = {d[CONF_ADDRESS] for d in devices}
+            found: list[int] = []
+            try:
+                for address in range(first, last + 1):
+                    if len(devices) + len(found) >= MAX_DEVICES_PER_BUS and address not in known:
+                        break
+                    try:
+                        await bus.query(address, timeout=0.12, retries=0)
+                    except VivaNetError as err:
+                        if isinstance(err, BusConnectionError):
+                            raise
+                        continue
+                    found.append(address)
+            except BusConnectionError:
+                errors["base"] = "cannot_connect"
+            else:
+                for address in found:
+                    if address not in known:
+                        devices.append(
+                            {
+                                CONF_ADDRESS: address,
+                                CONF_NAME: f"VivaNET {address}",
+                                CONF_MODEL: MODEL_FREENET,
+                                CONF_DOMUS: False,
+                                CONF_CA20: False,
+                            }
+                        )
+                devices.sort(key=lambda d: d[CONF_ADDRESS])
+                self._found = found
+                return await self.async_step_scan_done()
+        return self.async_show_form(
+            step_id="scan",
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Required("first", default=1): vol.All(
+                        vol.Coerce(int), vol.Range(min=1, max=127)
+                    ),
+                    vol.Required("last", default=127): vol.All(
+                        vol.Coerce(int), vol.Range(min=1, max=127)
+                    ),
+                }
+            ),
+        )
+
+    async def async_step_scan_done(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self._save()
+        return self.async_show_form(
+            step_id="scan_done",
+            data_schema=vol.Schema({}),
+            description_placeholders={
+                "found": ", ".join(map(str, self._found)) or "-",
+                "count": str(len(self._found)),
+            },
+        )
+
+    # -- remove ----------------------------------------------------------------------
+
+    async def async_step_remove_device(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        devices: list[dict[str, Any]] = self.options[CONF_DEVICES]
+        if user_input is not None:
+            drop = {int(a) for a in user_input["addresses"]}
+            devices[:] = [d for d in devices if d[CONF_ADDRESS] not in drop]
+            return self._save()
+        return self.async_show_form(
+            step_id="remove_device",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("addresses", default=[]): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=[
+                                selector.SelectOptionDict(
+                                    value=str(d[CONF_ADDRESS]),
+                                    label=f"{d[CONF_NAME]} ({d[CONF_ADDRESS]})",
+                                )
+                                for d in devices
+                            ],
+                            multiple=True,
+                        )
+                    )
+                }
+            ),
+        )
+
+    # -- settings --------------------------------------------------------------------
+
+    async def async_step_settings(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            for key in (CONF_POLL_INTERVAL, CONF_TIMEOUT_MS, CONF_RETRIES):
+                self.options[key] = int(user_input[key])
+            if user_input.get(CONF_WEATHER_ENTITY):
+                self.options[CONF_WEATHER_ENTITY] = user_input[CONF_WEATHER_ENTITY]
+            else:
+                self.options.pop(CONF_WEATHER_ENTITY, None)
+            return self._save()
+        current = self.options
+        schema: dict[Any, Any] = {
+            vol.Required(CONF_POLL_INTERVAL, default=current[CONF_POLL_INTERVAL]): vol.All(
+                vol.Coerce(int), vol.Range(min=1, max=300)
+            ),
+            vol.Required(CONF_TIMEOUT_MS, default=current[CONF_TIMEOUT_MS]): vol.All(
+                vol.Coerce(int), vol.Range(min=50, max=2000)
+            ),
+            vol.Required(CONF_RETRIES, default=current[CONF_RETRIES]): vol.All(
+                vol.Coerce(int), vol.Range(min=0, max=5)
+            ),
+            vol.Optional(
+                CONF_WEATHER_ENTITY,
+                description={"suggested_value": current.get(CONF_WEATHER_ENTITY)},
+            ): selector.EntitySelector(selector.EntitySelectorConfig(domain="weather")),
+        }
+        return self.async_show_form(step_id="settings", data_schema=vol.Schema(schema))

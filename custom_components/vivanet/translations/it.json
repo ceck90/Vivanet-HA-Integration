@@ -1,0 +1,149 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Bus VivaNET",
+        "description": "Come è collegato il bus RS485 a Home Assistant? Aggiungi una voce per ogni bus fisico.",
+        "menu_options": {
+          "serial": "Adattatore USB / seriale RS485",
+          "tcp": "Gateway RS485-Ethernet (TCP)"
+        }
+      },
+      "serial": {
+        "title": "Porta seriale",
+        "description": "Scegli il dispositivo seriale. Meglio il percorso stabile /dev/serial/by-id/...",
+        "data": { "serial_port": "Porta seriale" }
+      },
+      "tcp": {
+        "title": "Gateway TCP",
+        "description": "Gateway in modalità TCP server trasparente, 57600 8N1.",
+        "data": { "host": "Host", "port": "Porta" }
+      },
+      "bus": {
+        "title": "Impostazioni del bus",
+        "description": "Home Assistant diventa l'unico master di questo bus.",
+        "data": {
+          "name": "Nome del bus",
+          "protocol_version": "Versione del protocollo",
+          "server_address": "Indirizzo del master (server)"
+        },
+        "data_description": {
+          "protocol_version": "Determina l'algoritmo di checksum e i comandi disponibili.",
+          "server_address": "Indirizzo usato da Home Assistant come mittente. Non deve coincidere con quello di un dispositivo."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossibile aprire la connessione al bus."
+    },
+    "abort": {
+      "already_configured": "Questo bus è già configurato."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Bus VivaNET",
+        "menu_options": {
+          "add_device": "Aggiungi o modifica un dispositivo",
+          "scan": "Cerca dispositivi sul bus",
+          "remove_device": "Rimuovi dispositivi",
+          "settings": "Polling e meteo"
+        }
+      },
+      "add_device": {
+        "title": "Dispositivo",
+        "description": "Se l'indirizzo esiste già, il dispositivo viene aggiornato.",
+        "data": {
+          "address": "Indirizzo sul bus (1-127)",
+          "name": "Nome",
+          "model": "Modello",
+          "domus": "Ha Domus (temperatura / umidità / setpoint ambiente)",
+          "ca20_mode": "Collegato a una matrice CA20/21 (abilita i suoi ingressi come sorgenti)"
+        }
+      },
+      "scan": {
+        "title": "Cerca sul bus",
+        "description": "Interroga ogni indirizzo dell'intervallo. Circa 0,15 s per indirizzo.",
+        "data": { "first": "Primo indirizzo", "last": "Ultimo indirizzo" }
+      },
+      "scan_done": {
+        "title": "Ricerca terminata",
+        "description": "Dispositivi che hanno risposto ({count}): {found}. Quelli nuovi sono stati aggiunti come \"VivaNET <indirizzo>\"; rinominali con \"Aggiungi o modifica un dispositivo\"."
+      },
+      "remove_device": {
+        "title": "Rimuovi dispositivi",
+        "data": { "addresses": "Dispositivi" }
+      },
+      "settings": {
+        "title": "Polling e meteo",
+        "data": {
+          "poll_interval": "Secondi tra un ciclo di polling e il successivo",
+          "timeout_ms": "Timeout di risposta (ms)",
+          "retries": "Tentativi aggiuntivi per richiesta",
+          "weather_entity": "Entità meteo da inviare ai dispositivi"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossibile raggiungere il bus.",
+      "too_many_devices": "Un bus supporta al massimo 31 dispositivi."
+    }
+  },
+  "entity": {
+    "number": {
+      "tone_high": { "name": "Alti" },
+      "tone_mid": { "name": "Medi" },
+      "tone_low": { "name": "Bassi" },
+      "fm_frequency": { "name": "Frequenza FM" }
+    },
+    "button": {
+      "seek_prev": { "name": "Stazione precedente" },
+      "seek_next": { "name": "Stazione successiva" },
+      "album_prev": { "name": "Album precedente" },
+      "album_next": { "name": "Album successivo" },
+      "preset_1": { "name": "Memoria 1" },
+      "preset_2": { "name": "Memoria 2" },
+      "preset_3": { "name": "Memoria 3" },
+      "preset_4": { "name": "Memoria 4" },
+      "preset_5": { "name": "Memoria 5" },
+      "preset_6": { "name": "Memoria 6" }
+    },
+    "sensor": {
+      "station": { "name": "Stazione radio" },
+      "album": { "name": "Album" },
+      "track": { "name": "Brano" },
+      "room_temperature": { "name": "Temperatura ambiente" },
+      "room_humidity": { "name": "Umidità ambiente" },
+      "dew_point": { "name": "Punto di rugiada" },
+      "spare_temp_1": { "name": "Temperatura ausiliaria 1" },
+      "spare_temp_2": { "name": "Temperatura ausiliaria 2" }
+    },
+    "binary_sensor": {
+      "input_1": { "name": "Ingresso 1" },
+      "input_2": { "name": "Ingresso 2" },
+      "input_3": { "name": "Ingresso 3" },
+      "heating": { "name": "Riscaldamento" },
+      "output_1": { "name": "Uscita ausiliaria 1" },
+      "output_2": { "name": "Uscita ausiliaria 2" },
+      "output_3": { "name": "Uscita ausiliaria 3" },
+      "output_4": { "name": "Uscita ausiliaria 4" }
+    },
+    "climate": {
+      "room": { "name": "Termostato ambiente" }
+    }
+  },
+  "services": {
+    "send_message": {
+      "name": "Invia messaggio",
+      "description": "Mostra un testo sul display del dispositivo.",
+      "fields": {
+        "message": { "name": "Messaggio", "description": "Testo da mostrare (max 40 caratteri)." },
+        "priority": {
+          "name": "Priorità",
+          "description": "0 = solo schermata di standby, 1 = pop-up, 2 = pop-up con priorità maggiore."
+        }
+      }
+    }
+  }
+}

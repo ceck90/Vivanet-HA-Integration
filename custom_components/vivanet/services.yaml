@@ -1,0 +1,18 @@
+send_message:
+  target:
+    entity:
+      integration: vivanet
+      domain: media_player
+  fields:
+    message:
+      required: true
+      example: "Cena pronta"
+      selector:
+        text:
+    priority:
+      default: 1
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: box
