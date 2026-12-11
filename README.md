@@ -1,121 +1,122 @@
-# VivaNET Bus per Home Assistant
+# VivaNET Bus for Home Assistant
 
-[![Apri in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ceck90&repository=Vivanet-HA-Integration&category=integration)
+[![Open in HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=ceck90&repository=Vivanet-HA-Integration&category=integration)
 
-[![Aggiungi integrazione](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=vivanet)
+[![Add integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=vivanet)
 
 [![Validate](https://github.com/ceck90/Vivanet-HA-Integration/actions/workflows/validate.yml/badge.svg)](https://github.com/ceck90/Vivanet-HA-Integration/actions/workflows/validate.yml)
 [![Tests](https://github.com/ceck90/Vivanet-HA-Integration/actions/workflows/tests.yml/badge.svg)](https://github.com/ceck90/Vivanet-HA-Integration/actions/workflows/tests.yml)
 
-Integrazione custom per i dispositivi **Vivaldi FREENET MK3 / FREESource MK3** sul bus RS485 VivaNET
-(protocollo "VivaNET Bus v2.0 & v3.0 rel 3.00").
+Custom integration for **Vivaldi FREENET MK3 / FREESource MK3** devices on the VivaNET RS485 bus
+(protocol "VivaNET Bus v2.0 & v3.0 rel 3.00").
 
-- Home Assistant è **l'unico master** del bus (polling di tutti gli slave).
-- **Un bus = una voce di configurazione**: puoi aggiungere quanti bus vuoi, ciascuno con la sua
-  connessione (adattatore USB-RS485 oppure gateway RS485-Ethernet TCP), la sua versione di protocollo
-  (V1 / V2 / V3, cambia l'algoritmo di checksum) e fino a **31 dispositivi**.
-- Gli indirizzi possono ripetersi su bus diversi.
+- Home Assistant is the **only master** on the bus (it polls every slave).
+- **One bus = one config entry**: add as many buses as you like, each with its own connection
+  (USB-RS485 adapter or RS485-Ethernet TCP gateway), its own protocol version (V1 / V2 / V3, which
+  changes the checksum algorithm) and up to **31 devices**.
+- Addresses can repeat across different buses.
 
-## Installazione
+## Installation
 
-### Con HACS (consigliato)
+### With HACS (recommended)
 
-1. Clicca il pulsante **Apri in HACS** qui sopra (la prima volta Home Assistant chiede l'indirizzo
-   della tua istanza), poi **Scarica**. In alternativa: *HACS → ⋮ → Repository personalizzati*, incolla
-   l'URL di questo repository e scegli la categoria *Integrazione*.
-2. Riavvia Home Assistant.
-3. Clicca **Aggiungi integrazione** qui sopra, oppure vai in *Impostazioni → Dispositivi e servizi →
-   Aggiungi integrazione → VivaNET Bus (Vivaldi)*.
+1. Click the **Open in HACS** button above (the first time, Home Assistant asks for the address of your
+   instance), then **Download**. Alternatively: *HACS → ⋮ → Custom repositories*, paste this
+   repository's URL and choose the *Integration* category.
+2. Restart Home Assistant.
+3. Click **Add integration** above, or go to *Settings → Devices & services → Add integration →
+   VivaNET Bus (Vivaldi)*.
 
-### A mano
+### Manually
 
-Copia la cartella `custom_components/vivanet` in `/config/custom_components/`, riavvia Home Assistant
-e aggiungi l'integrazione come sopra.
+Copy the `custom_components/vivanet` folder to `/config/custom_components/`, restart Home Assistant
+and add the integration as above.
 
-### Collegamento del bus (Proxmox)
+### Connecting the bus (Proxmox)
 
-Due strade, equivalenti per l'integrazione:
+Two options, equivalent for the integration:
 
-- **Gateway RS485-Ethernet** (Waveshare, Elfin, USR...) in modalità *TCP server* trasparente,
-  57600 baud 8N1. Nessuna configurazione sulla VM: nell'integrazione scegli "Gateway TCP" e inserisci
-  host e porta. È la soluzione più semplice con Proxmox.
-- **Adattatore USB-RS485** sull'host Proxmox: in Proxmox, *VM → Hardware → Add → USB Device* e scegli
-  il dispositivo (meglio per Vendor/Device ID, così non cambia se lo sposti di porta). Dentro Home
-  Assistant usa il percorso stabile `/dev/serial/by-id/...`. Con adattatori a direzione automatica
-  non serve altro; con quelli che richiedono il pin DE/RE manuale non funzionerà.
+- **RS485-Ethernet gateway** (Waveshare, Elfin, USR...) in transparent *TCP server* mode,
+  57600 baud 8N1. Nothing to configure on the VM: in the integration choose "RS485-Ethernet gateway
+  (TCP)" and enter host and port. This is the simplest option with Proxmox.
+- **USB-RS485 adapter** on the Proxmox host: in Proxmox, *VM → Hardware → Add → USB Device* and pick
+  the device (preferably by Vendor/Device ID, so it does not change if you move it to another port).
+  Inside Home Assistant use the stable path `/dev/serial/by-id/...`. Adapters with automatic
+  direction control need nothing else; adapters that require manual DE/RE pin control will not work.
 
-### Configurazione
+### Configuration
 
-1. Scegli il tipo di connessione, poi **protocollo** (V3 per FREENET MK3 / FREESource MK3) e
-   **indirizzo del master** (quello che Home Assistant usa come mittente; di default `0`, non deve
-   coincidere con un dispositivo).
-2. Apri *Configura* sulla voce del bus:
-   - **Cerca dispositivi sul bus**: interroga un intervallo di indirizzi (~0,15 s ciascuno) e aggiunge
-     quelli che rispondono.
-   - **Aggiungi o modifica un dispositivo**: nome, modello e due opzioni: *Domus* (abilita
-     temperatura/umidità/setpoint ambiente) e *CA20/21* (abilita gli ingressi della matrice come
-     sorgenti).
-   - **Polling e meteo**: intervallo, timeout, tentativi e, facoltativo, un'entità `weather` i cui dati
-     (icona, temperatura, umidità, pressione) vengono inviati in broadcast ai dispositivi ogni 5 minuti.
+1. Choose the connection type, then the **protocol version** (V3 for FREENET MK3 / FREESource MK3)
+   and the **master address** (the sender address Home Assistant uses; default `0`, it must not match
+   any device).
+2. Open *Configure* on the bus entry:
+   - **Scan the bus for devices**: queries a range of addresses (~0.15 s each) and adds the ones
+     that answer.
+   - **Add or update a device**: name, model and two options: *Domus* (enables room
+     temperature/humidity/set point) and *CA20/21* (enables the matrix inputs as sources).
+   - **Polling and weather settings**: interval, timeout, retries and, optionally, a `weather`
+     entity whose data (icon, temperature, humidity, pressure) is broadcast to the devices every
+     5 minutes.
 
-## Entità per ogni dispositivo
+## Entities per device
 
-| Piattaforma | Cosa |
+| Platform | What |
 |---|---|
-| `media_player` | on/off, volume (0-50) e mute, sorgente, play/pausa, brano ±, titolo/album/stazione |
-| `number` | alti, medi, bassi (-10...+10 dB), frequenza FM |
-| `button` | stazione ±, album ±, memorie radio 1-6 |
-| `sensor` | stazione radio (RDS/DAB), album, brano; con Domus: temperatura, umidità, punto di rugiada, 2 temperature ausiliarie (disabilitate di default) |
-| `binary_sensor` | ingressi a contatto OC1, OC2, OC3/IL; con Domus: riscaldamento e 4 uscite ausiliarie (disabilitate) |
-| `climate` | (solo Domus) temperatura ambiente, umidità e setpoint scrivibile |
+| `media_player` | on/off, volume (0-50) and mute, source, play/pause, track ±, title/album/station |
+| `number` | treble, mid, bass (-10...+10 dB), FM frequency |
+| `button` | station ±, album ±, radio presets 1-6 |
+| `sensor` | radio station (RDS/DAB), album, track; with Domus: temperature, humidity, dew point, 2 auxiliary temperatures (disabled by default) |
+| `binary_sensor` | contact inputs OC1, OC2, OC3/IL; with Domus: heating and 4 auxiliary outputs (disabled) |
+| `climate` | (Domus only) room temperature, humidity and writable set point |
 
-Servizio `vivanet.send_message` (su un `media_player`): mostra un testo (max 40 caratteri) sul display;
-priorità 0 = solo standby, 1 = pop-up, 2 = pop-up prioritario.
+Service `vivanet.send_message` (on a `media_player`): shows a text (max 40 characters) on the display;
+priority 0 = standby only, 1 = pop-up, 2 = priority pop-up.
 
-La data/ora di Home Assistant viene inviata ai dispositivi a ogni interrogazione.
+Home Assistant's date and time are sent to the devices on every poll.
 
-## Come funziona il polling
+## How polling works
 
-A ogni ciclo (default 5 s) HA interroga ogni dispositivo in sequenza (QUERY 0x01). Se la sorgente è
-radio chiede il nome stazione, se è USB/Bluetooth album e brano, e con Domus legge anche il comando
-0x05. I comandi dell'utente passano nella stessa coda (un solo frame alla volta sul bus) e la risposta
-del dispositivo aggiorna subito lo stato. Un dispositivo che non risponde per 2 cicli diventa
-*non disponibile* e viene interrogato solo 1 ciclo su 6.
+On every cycle (default 5 s) Home Assistant queries each device in sequence (QUERY 0x01). If the source
+is radio it asks for the station name, if it is USB/Bluetooth for album and track, and with Domus it
+also reads command 0x05. User commands go through the same queue (one frame at a time on the bus) and
+the device's reply updates the state immediately. A device that does not answer for 2 cycles becomes
+*unavailable* and is queried only 1 cycle out of 6.
 
-## Ipotesi da verificare al primo avvio
+## Assumptions to verify on first start
 
-Il PDF è ben fatto ma ha qualche punto ambiguo; ho scelto l'interpretazione più coerente e **da confermare
-sul bus reale** (abilita il log `custom_components.vivanet: debug` per vedere ogni frame TX/RX in hex):
+The vendor PDF is well made but has a few ambiguous points; I chose the most consistent
+interpretation, which is **to be confirmed on the real bus** (enable the log
+`custom_components.vivanet: debug` to see every TX/RX frame in hex):
 
-1. **Campo lunghezza** = byte che seguono il campo stesso (mittente + comando + payload + checksum),
-   cioè `len(payload) + 3`. È l'unica lettura coerente con le lunghezze di frame dichiarate (es. query
-   da 15 byte → 12).
-2. **Indirizzo del master**: il PDF non indica quale usare. Default `0`; se i dispositivi non
-   rispondono prova un valore diverso (es. 100 o 126) nella configurazione.
-3. **Broadcast / indirizzo 254** (meteo): inviato come byte `0xFE` (flag broadcast + 0x7E).
-4. **Offset dei byte**: in alcune tabelle del PDF gli indici tra parentesi quadre sono sfasati di uno
-   (es. "Byte 2 [6]" duplicato nella QUERY). Ho seguito l'ordine dei campi e la lunghezza totale, non
-   gli indici. Per la **WRITE** (27 byte) e la **risposta** (16 byte) ordine e lunghezze tornano.
-5. **Refusi evidenti**: nel campo ALBUM CHNG di QUERY/WRITE (solo matrice CA20/21) il valore 02 è
-   descritto come "next track" invece che brano/album: non lo uso. Nel comando 0x04 uso 0x01 =
-   successivo e 0x02 = precedente come da tabella. La query Domus dice "no payload bytes set to 0",
-   inteso come "tutti i byte di payload a 0". La temperatura esterna del meteo è dichiarata
-   "signed char" ma occupa 2 byte (H/L, °C×100, complemento a 2).
-6. **Retry flag dell'header**: lasciati a 0; i tentativi li gestisce il master (opzione "Retries").
-7. **Versioni V1 e V2**: il PDF documenta checksum e framing, ma i payload sono descritti solo per i
-   dispositivi V3. Con V1/V2 vengono usati gli stessi payload.
-8. Il **comando 0x12** (configurazione indirizzi) e i comandi **CA48 (0x1F, 0x20)** non sono
-   implementati.
+1. **Length field** = bytes following the field itself (sender + command + payload + checksum), i.e.
+   `len(payload) + 3`. It is the only reading consistent with the declared frame lengths (e.g. a
+   15-byte query → 12).
+2. **Master address**: the PDF does not say which one to use. Default `0`; if the devices do not
+   answer, try a different value (e.g. 100 or 126) in the configuration.
+3. **Broadcast / address 254** (weather): sent as byte `0xFE` (broadcast flag + 0x7E).
+4. **Byte offsets**: in some PDF tables the indexes in square brackets are off by one (e.g. a
+   duplicated "Byte 2 [6]" in the QUERY). I followed the field order and the total length, not the
+   indexes. For the **WRITE** (27 bytes) and the **reply** (16 bytes) order and lengths match.
+5. **Obvious typos**: in the ALBUM CHNG field of QUERY/WRITE (CA20/21 matrix only) value 02 is
+   described as "next track" instead of track/album: I do not use it. In command 0x04 I use
+   0x01 = next and 0x02 = previous, as in the table. The Domus query says "no payload bytes set to
+   0", read as "all payload bytes set to 0". The outdoor temperature of the weather data is declared
+   "signed char" but takes 2 bytes (H/L, °C×100, two's complement).
+6. **Header retry flags**: left at 0; retries are handled by the master (the "Retries" option).
+7. **V1 and V2 versions**: the PDF documents checksum and framing, but payloads are described only
+   for V3 devices. The same payloads are used with V1/V2.
+8. **Command 0x12** (address configuration) and the **CA48 commands (0x1F, 0x20)** are not
+   implemented.
 
-## Sviluppo e test
+## Development and tests
 
 ```
-pip install pytest pytest-asyncio pytest-homeassistant-custom-component
+pip install -r requirements_test.txt
 pytest
 ```
 
-I test coprono CRC (con il vettore di controllo CRC-8/MAXIM), frame e parser con
-risincronizzazione, tutti i payload, il bus con slave simulati (timeout, retry, eco, rumore) e
-l'integrazione su un core Home Assistant reale (setup, controlli, due bus, config flow, scan).
-`custom_components/vivanet/protocol.py`, `transport.py` e `bus.py` non dipendono da Home Assistant e
-si possono usare da soli.
+The tests cover CRC (with the CRC-8/MAXIM check vector), frames and parser with resynchronization, all
+payloads, the bus with simulated slaves (timeout, retry, echo, noise) and the integration on a real
+Home Assistant core (setup, controls, two buses, config flow, scan).
+`custom_components/vivanet/protocol.py`, `transport.py` and `bus.py` do not depend on Home Assistant
+and can be used on their own.
