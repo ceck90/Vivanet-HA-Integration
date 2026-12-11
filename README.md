@@ -16,6 +16,10 @@ Custom integration for **Vivaldi FREENET MK3 / FREESource MK3** devices on the V
   changes the checksum algorithm) and up to **31 devices**.
 - Addresses can repeat across different buses.
 
+> **Disclaimer:** this is an independent, community project. It is not affiliated with, endorsed or
+> supported by Vivaldi. VIVALDI and VivaNET names and logos are trademarks of their respective owner
+> and are used here only to identify the hardware this integration works with.
+
 ## Installation
 
 ### With HACS (recommended)
