@@ -106,3 +106,54 @@ async def test_reply_from_wrong_device_is_ignored():
     bus, _, _ = make(addresses=(2,))
     with pytest.raises(BusTimeout):
         await bus.query(3)
+
+
+@pytest.mark.asyncio
+async def test_stats_count_replies_retries_and_timeouts():
+    bus, _, _ = make()  # retries=1
+    await bus.connect()
+    await bus.query(1)
+    assert bus.stats.requests == 1 and bus.stats.replies == 1
+    assert bus.stats.last_ok_at is not None and bus.stats.last_error is None
+
+    with pytest.raises(BusTimeout):
+        await bus.query(9)  # nobody there: 1 retry, then a timeout
+    assert bus.stats.requests == 2
+    assert bus.stats.retries == 1
+    assert bus.stats.timeouts == 1
+    assert "9" in bus.stats.last_error and bus.stats.last_error_at is not None
+
+
+@pytest.mark.asyncio
+async def test_probe_is_not_counted_as_error():
+    bus, _, _ = make()
+    await bus.connect()
+    with pytest.raises(BusTimeout):
+        await bus.query(9, timeout=0.02, retries=0, probe=True)
+    assert bus.stats.timeouts == 0 and bus.stats.requests == 0
+    assert bus.stats.last_error is None
+
+
+@pytest.mark.asyncio
+async def test_link_errors_are_recorded():
+    from vivanet_lib.bus import BusConnectionError
+
+    bus, transport, _ = make()
+    transport.offline = True
+    with pytest.raises(BusConnectionError):
+        await bus.connect()
+    with pytest.raises(BusConnectionError):
+        await bus.query(1)
+    assert bus.stats.link_errors == 2
+    assert "refused" in bus.stats.last_error
+    assert not bus.link_up
+
+
+@pytest.mark.asyncio
+async def test_every_query_carries_the_clock():
+    """Date and time of Home Assistant go out in each QUERY (hour, minute, day, month, year)."""
+    bus, transport, _ = make(clock=lambda: NOW)
+    await bus.connect()
+    await bus.query(1)
+    query = [f for f in transport.sent if f.base_cmd == p.CMD_QUERY][-1]
+    assert list(query.payload[2:7]) == [18, 30, 11, 12, 26]

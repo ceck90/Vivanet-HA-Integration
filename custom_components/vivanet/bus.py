@@ -6,7 +6,8 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from . import protocol as p
 from .transport import Transport, TransportError
@@ -24,6 +25,20 @@ class BusConnectionError(VivaNetError):
 
 class BusTimeout(VivaNetError):
     """The device did not answer."""
+
+
+@dataclass
+class BusStats:
+    """Counters of the master side of the bus, since the integration was loaded."""
+
+    requests: int = 0  # frames sent that expect a reply
+    replies: int = 0
+    retries: int = 0  # extra attempts after a missing reply
+    timeouts: int = 0  # requests given up after the last attempt
+    link_errors: int = 0  # serial / TCP link failures
+    last_error: str | None = None
+    last_error_at: datetime | None = None
+    last_ok_at: datetime | None = None  # last valid reply from any device
 
 
 class VivaNetBus:
@@ -46,6 +61,7 @@ class VivaNetBus:
         self.retries = retries
         self._parser = p.FrameParser(version)
         self._lock = asyncio.Lock()
+        self.stats = BusStats()
 
     # -- link management -------------------------------------------------
 
@@ -53,10 +69,21 @@ class VivaNetBus:
         try:
             await self.transport.open()
         except TransportError as err:
+            self.stats.link_errors += 1
+            self._record_error(str(err))
             raise BusConnectionError(str(err)) from err
 
     async def close(self) -> None:
         await self.transport.close()
+
+    @property
+    def link_up(self) -> bool:
+        """True while the serial port / TCP connection is open."""
+        return self.transport.is_open
+
+    def _record_error(self, message: str) -> None:
+        self.stats.last_error = message
+        self.stats.last_error_at = datetime.now(UTC)
 
     # -- raw transaction ---------------------------------------------------
 
@@ -69,8 +96,13 @@ class VivaNetBus:
         expect_reply: bool = True,
         timeout: float | None = None,
         retries: int | None = None,
+        probe: bool = False,
     ) -> p.Frame | None:
-        """Send one frame and (optionally) wait for the matching reply."""
+        """Send one frame and (optionally) wait for the matching reply.
+
+        ``probe`` marks a discovery attempt: a missing reply is expected there, so it is
+        not counted as a timeout.
+        """
         timeout = self.timeout if timeout is None else timeout
         attempts = 1 + (self.retries if retries is None else retries)
         frame = p.Frame(
@@ -81,6 +113,9 @@ class VivaNetBus:
             response_requested=expect_reply,
         )
         raw = frame.encode(self.version)
+        stats = self.stats
+        if expect_reply and not probe:
+            stats.requests += 1
 
         async with self._lock:
             try:
@@ -97,7 +132,11 @@ class VivaNetBus:
                         return None
                     reply = await self._wait_reply(address, cmd, timeout)
                     if reply is not None:
+                        stats.replies += 1
+                        stats.last_ok_at = datetime.now(UTC)
                         return reply
+                    if attempt < attempts and not probe:
+                        stats.retries += 1
                     _LOGGER.debug(
                         "no reply from %s to cmd 0x%02X (attempt %s/%s)",
                         address,
@@ -107,8 +146,14 @@ class VivaNetBus:
                     )
             except TransportError as err:
                 await self.transport.close()
+                stats.link_errors += 1
+                self._record_error(str(err))
                 raise BusConnectionError(str(err)) from err
-        raise BusTimeout(f"device {address} did not answer command 0x{cmd:02X}")
+        message = f"device {address} did not answer command 0x{cmd:02X}"
+        if not probe:
+            stats.timeouts += 1
+            self._record_error(message)
+        raise BusTimeout(message)
 
     async def _wait_reply(self, address: int, cmd: int, timeout: float) -> p.Frame | None:
         deadline = time.monotonic() + timeout
@@ -130,13 +175,21 @@ class VivaNetBus:
 
     # -- high level API ----------------------------------------------------
 
-    async def query(self, address: int, *, timeout: float | None = None, retries: int | None = None) -> p.DeviceStatus:
+    async def query(
+        self,
+        address: int,
+        *,
+        timeout: float | None = None,
+        retries: int | None = None,
+        probe: bool = False,
+    ) -> p.DeviceStatus:
         reply = await self.request(
             address,
             p.CMD_QUERY,
             p.build_query_payload(self._clock()),
             timeout=timeout,
             retries=retries,
+            probe=probe,
         )
         assert reply is not None
         return self._status(reply)

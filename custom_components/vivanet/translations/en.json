@@ -12,12 +12,17 @@
       "serial": {
         "title": "Serial port",
         "description": "Pick the serial device. Prefer the stable /dev/serial/by-id/... path.",
-        "data": { "serial_port": "Serial port" }
+        "data": {
+          "serial_port": "Serial port"
+        }
       },
       "tcp": {
         "title": "TCP gateway",
         "description": "Gateway in transparent TCP server mode, 57600 8N1.",
-        "data": { "host": "Host", "port": "Port" }
+        "data": {
+          "host": "Host",
+          "port": "Port"
+        }
       },
       "bus": {
         "title": "Bus settings",
@@ -30,6 +35,14 @@
         "data_description": {
           "protocol_version": "Selects the checksum algorithm and the available commands.",
           "server_address": "Address used by Home Assistant as sender. It must not be used by a device."
+        }
+      },
+      "offline": {
+        "title": "Bus not reachable",
+        "description": "Cannot reach the bus: {error}\n\nYou can try again, or save the configuration anyway. The integration keeps trying to connect and the devices show as unavailable until the bus answers.",
+        "menu_options": {
+          "retry": "Try again",
+          "save_offline": "Save anyway"
         }
       }
     },
@@ -65,7 +78,10 @@
       "scan": {
         "title": "Scan the bus",
         "description": "Queries every address in the range. About 0.15 s per address.",
-        "data": { "first": "First address", "last": "Last address" }
+        "data": {
+          "first": "First address",
+          "last": "Last address"
+        }
       },
       "scan_done": {
         "title": "Scan finished",
@@ -73,7 +89,9 @@
       },
       "remove_device": {
         "title": "Remove devices",
-        "data": { "addresses": "Devices" }
+        "data": {
+          "addresses": "Devices"
+        }
       },
       "settings": {
         "title": "Polling and weather",
@@ -92,45 +110,146 @@
   },
   "entity": {
     "number": {
-      "tone_high": { "name": "Treble" },
-      "tone_mid": { "name": "Mid" },
-      "tone_low": { "name": "Bass" },
-      "fm_frequency": { "name": "FM frequency" }
+      "tone_high": {
+        "name": "Treble"
+      },
+      "tone_mid": {
+        "name": "Mid"
+      },
+      "tone_low": {
+        "name": "Bass"
+      },
+      "fm_frequency": {
+        "name": "FM frequency"
+      }
     },
     "button": {
-      "seek_prev": { "name": "Previous station" },
-      "seek_next": { "name": "Next station" },
-      "album_prev": { "name": "Previous album" },
-      "album_next": { "name": "Next album" },
-      "preset_1": { "name": "Preset 1" },
-      "preset_2": { "name": "Preset 2" },
-      "preset_3": { "name": "Preset 3" },
-      "preset_4": { "name": "Preset 4" },
-      "preset_5": { "name": "Preset 5" },
-      "preset_6": { "name": "Preset 6" }
+      "seek_prev": {
+        "name": "Previous station"
+      },
+      "seek_next": {
+        "name": "Next station"
+      },
+      "album_prev": {
+        "name": "Previous album"
+      },
+      "album_next": {
+        "name": "Next album"
+      },
+      "preset_1": {
+        "name": "Preset 1"
+      },
+      "preset_2": {
+        "name": "Preset 2"
+      },
+      "preset_3": {
+        "name": "Preset 3"
+      },
+      "preset_4": {
+        "name": "Preset 4"
+      },
+      "preset_5": {
+        "name": "Preset 5"
+      },
+      "preset_6": {
+        "name": "Preset 6"
+      }
     },
     "sensor": {
-      "station": { "name": "Radio station" },
-      "album": { "name": "Album" },
-      "track": { "name": "Track" },
-      "room_temperature": { "name": "Room temperature" },
-      "room_humidity": { "name": "Room humidity" },
-      "dew_point": { "name": "Dew point" },
-      "spare_temp_1": { "name": "Spare temperature 1" },
-      "spare_temp_2": { "name": "Spare temperature 2" }
+      "station": {
+        "name": "Radio station"
+      },
+      "album": {
+        "name": "Album"
+      },
+      "track": {
+        "name": "Track"
+      },
+      "room_temperature": {
+        "name": "Room temperature"
+      },
+      "room_humidity": {
+        "name": "Room humidity"
+      },
+      "dew_point": {
+        "name": "Dew point"
+      },
+      "spare_temp_1": {
+        "name": "Spare temperature 1"
+      },
+      "spare_temp_2": {
+        "name": "Spare temperature 2"
+      },
+      "bus_status": {
+        "name": "Bus status",
+        "state": {
+          "online": "Online",
+          "degraded": "Some devices offline",
+          "no_response": "No device answers",
+          "offline": "Offline"
+        }
+      },
+      "devices_online": {
+        "name": "Devices online"
+      },
+      "devices_offline": {
+        "name": "Devices offline"
+      },
+      "timeouts": {
+        "name": "Timeouts"
+      },
+      "retries": {
+        "name": "Retries"
+      },
+      "link_errors": {
+        "name": "Link errors"
+      },
+      "last_error": {
+        "name": "Last error"
+      },
+      "last_exchange": {
+        "name": "Last reply"
+      },
+      "last_seen": {
+        "name": "Last seen"
+      }
     },
     "binary_sensor": {
-      "input_1": { "name": "Input 1" },
-      "input_2": { "name": "Input 2" },
-      "input_3": { "name": "Input 3" },
-      "heating": { "name": "Heating" },
-      "output_1": { "name": "Spare output 1" },
-      "output_2": { "name": "Spare output 2" },
-      "output_3": { "name": "Spare output 3" },
-      "output_4": { "name": "Spare output 4" }
+      "input_1": {
+        "name": "Input 1"
+      },
+      "input_2": {
+        "name": "Input 2"
+      },
+      "input_3": {
+        "name": "Input 3"
+      },
+      "heating": {
+        "name": "Heating"
+      },
+      "output_1": {
+        "name": "Spare output 1"
+      },
+      "output_2": {
+        "name": "Spare output 2"
+      },
+      "output_3": {
+        "name": "Spare output 3"
+      },
+      "output_4": {
+        "name": "Spare output 4"
+      },
+      "bus_connection": {
+        "name": "Connection"
+      },
+      "node_online": {
+        "name": "Online"
+      }
     },
     "climate": {
-      "room": { "name": "Room thermostat" }
+      "room": {
+        "name": "Room thermostat"
+      }
     }
   },
   "services": {
@@ -138,7 +257,10 @@
       "name": "Send message",
       "description": "Shows a text on the display of the device.",
       "fields": {
-        "message": { "name": "Message", "description": "Text to show (max 40 characters)." },
+        "message": {
+          "name": "Message",
+          "description": "Text to show (max 40 characters)."
+        },
         "priority": {
           "name": "Priority",
           "description": "0 = standby screen only, 1 = pop-up, 2 = pop-up with higher priority."

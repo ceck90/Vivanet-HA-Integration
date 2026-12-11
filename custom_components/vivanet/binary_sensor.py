@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
@@ -16,8 +17,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import VivaNetConfigEntry
 from .const import CONF_DOMUS
-from .coordinator import DeviceData
-from .entity import VivaNetEntity
+from .coordinator import DeviceData, VivaNetCoordinator
+from .entity import VivaNetBusEntity, VivaNetEntity, VivaNetNodeStatusEntity
 
 PARALLEL_UPDATES = 0
 
@@ -68,13 +69,50 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: VivaNetConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data.coordinator
-    entities = []
+    entities: list[BinarySensorEntity] = [VivaNetBusConnection(coordinator)]
     for dev in coordinator.devices:
         descs = list(INPUTS)
         if dev.get(CONF_DOMUS):
             descs += DOMUS
         entities += [VivaNetBinarySensor(coordinator, dev, d) for d in descs]
+        entities.append(VivaNetNodeOnline(coordinator, dev))
     async_add_entities(entities)
+
+
+class VivaNetBusConnection(VivaNetBusEntity, BinarySensorEntity):
+    """Whether the serial port / TCP gateway of the bus is reachable."""
+
+    _attr_translation_key = "bus_connection"
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    def __init__(self, coordinator: VivaNetCoordinator) -> None:
+        super().__init__(coordinator, "connection")
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.link_up
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"status": self.coordinator.bus_status, "error": self.coordinator.link_error}
+
+
+class VivaNetNodeOnline(VivaNetNodeStatusEntity, BinarySensorEntity):
+    """Whether the device answers on the bus."""
+
+    _attr_translation_key = "node_online"
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    def __init__(self, coordinator: VivaNetCoordinator, device: dict[str, Any]) -> None:
+        super().__init__(coordinator, device, "online")
+
+    @property
+    def is_on(self) -> bool:
+        return self.data.available
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"failures": self.data.failures, "last_error": self.data.last_error}
 
 
 class VivaNetBinarySensor(VivaNetEntity, BinarySensorEntity):

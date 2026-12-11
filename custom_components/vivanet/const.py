@@ -42,6 +42,19 @@ MAX_DEVICES_PER_BUS = 31
 #: an unreachable device is polled only once every N cycles
 UNAVAILABLE_BACKOFF_CYCLES = 6
 WEATHER_PUSH_MINUTES = 5
+#: while the serial port / gateway is unreachable, retry with a growing delay up to this
+LINK_RETRY_MAX_SECONDS = 60
+
+BUS_STATUS_ONLINE = "online"
+BUS_STATUS_DEGRADED = "degraded"
+BUS_STATUS_NO_RESPONSE = "no_response"
+BUS_STATUS_OFFLINE = "offline"
+BUS_STATUSES = [
+    BUS_STATUS_ONLINE,
+    BUS_STATUS_DEGRADED,
+    BUS_STATUS_NO_RESPONSE,
+    BUS_STATUS_OFFLINE,
+]
 
 ATTR_PRIORITY = "priority"
 ATTR_MESSAGE = "message"

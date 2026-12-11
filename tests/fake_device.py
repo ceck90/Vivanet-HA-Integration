@@ -6,7 +6,7 @@ import asyncio
 from datetime import datetime
 
 from vivanet_lib import protocol as p
-from vivanet_lib.transport import Transport
+from vivanet_lib.transport import Transport, TransportError
 
 
 class FakeSlave:
@@ -113,8 +113,14 @@ class FakeBus(Transport):
         self.echo = False
         self._parser = p.FrameParser(version)
         self.opens = 0
+        self.offline = False  # simulate an unreachable port / gateway
+        #: the library is imported under two names in the tests (vivanet_lib and
+        #: custom_components.vivanet): the integration tests set the matching error class
+        self.error_cls: type[Exception] = TransportError
 
     async def open(self) -> None:
+        if self.offline:
+            raise self.error_cls("cannot connect to fake gateway: connection refused")
         self._open = True
         self.opens += 1
 
@@ -130,6 +136,9 @@ class FakeBus(Transport):
         return "fake"
 
     async def write(self, data: bytes) -> None:
+        if self.offline:
+            self._open = False
+            raise self.error_cls("link is not open")
         if self.echo:
             await self._rx.put(data)
         for frame in self._parser.feed(data):

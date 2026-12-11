@@ -82,6 +82,8 @@ class VivaNetConfigFlow(ConfigFlow, domain=DOMAIN):
 
     def __init__(self) -> None:
         self._data: dict[str, Any] = {}
+        self._pending_title: str = ""
+        self._pending_error: str = ""
 
     @staticmethod
     @callback
@@ -137,7 +139,6 @@ class VivaNetConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_bus(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
         if user_input is not None:
             data = {
                 **self._data,
@@ -152,28 +153,12 @@ class VivaNetConfigFlow(ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id(unique)
             self._abort_if_unique_id_configured()
 
-            bus = VivaNetBus(build_transport(data))
-            try:
-                await bus.connect()
-            except BusConnectionError as err:
-                _LOGGER.debug("Cannot connect: %s", err)
-                errors["base"] = "cannot_connect"
-            else:
-                await bus.close()
-                return self.async_create_entry(
-                    title=user_input[CONF_NAME],
-                    data=data,
-                    options={
-                        CONF_DEVICES: [],
-                        CONF_POLL_INTERVAL: DEFAULT_POLL_INTERVAL,
-                        CONF_TIMEOUT_MS: DEFAULT_TIMEOUT_MS,
-                        CONF_RETRIES: DEFAULT_RETRIES,
-                    },
-                )
+            self._data = data
+            self._pending_title = user_input[CONF_NAME]
+            return await self._async_check_and_create()
 
         return self.async_show_form(
             step_id="bus",
-            errors=errors,
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_NAME, default="VivaNET"): str,
@@ -190,6 +175,49 @@ class VivaNetConfigFlow(ConfigFlow, domain=DOMAIN):
                 }
             ),
         )
+
+
+    def _create_entry(self) -> ConfigFlowResult:
+        return self.async_create_entry(
+            title=self._pending_title,
+            data=self._data,
+            options={
+                CONF_DEVICES: [],
+                CONF_POLL_INTERVAL: DEFAULT_POLL_INTERVAL,
+                CONF_TIMEOUT_MS: DEFAULT_TIMEOUT_MS,
+                CONF_RETRIES: DEFAULT_RETRIES,
+            },
+        )
+
+    async def _async_check_and_create(self) -> ConfigFlowResult:
+        """Try the link once; when it is down let the user retry or save anyway."""
+        bus = VivaNetBus(build_transport(self._data))
+        try:
+            await bus.connect()
+        except BusConnectionError as err:
+            _LOGGER.debug("Cannot connect: %s", err)
+            self._pending_error = str(err)
+            return await self.async_step_offline()
+        await bus.close()
+        return self._create_entry()
+
+    async def async_step_offline(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        return self.async_show_menu(
+            step_id="offline",
+            menu_options=["retry", "save_offline"],
+            description_placeholders={"error": self._pending_error},
+        )
+
+    async def async_step_retry(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._async_check_and_create()
+
+    async def async_step_save_offline(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Save the bus although it is unreachable; the integration keeps retrying."""
+        return self._create_entry()
 
 
 class VivaNetOptionsFlow(OptionsFlow):

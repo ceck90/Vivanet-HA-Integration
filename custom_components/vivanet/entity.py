@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.const import EntityCategory
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -38,3 +39,26 @@ class VivaNetEntity(CoordinatorEntity[VivaNetCoordinator]):
     @property
     def available(self) -> bool:
         return super().available and self.data.available
+
+
+class VivaNetNodeStatusEntity(VivaNetEntity):
+    """Connection diagnostics of a device: they stay available while the device is offline."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.last_update_success
+
+
+class VivaNetBusEntity(CoordinatorEntity[VivaNetCoordinator]):
+    """Diagnostics of the bus itself (the parent device of every VivaNET device)."""
+
+    _attr_has_entity_name = True
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: VivaNetCoordinator, key: str) -> None:
+        super().__init__(coordinator)
+        entry = coordinator.config_entry
+        self._attr_unique_id = f"{entry.entry_id}_bus_{key}"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})

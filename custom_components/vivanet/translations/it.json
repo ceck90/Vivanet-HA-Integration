@@ -12,12 +12,17 @@
       "serial": {
         "title": "Porta seriale",
         "description": "Scegli il dispositivo seriale. Meglio il percorso stabile /dev/serial/by-id/...",
-        "data": { "serial_port": "Porta seriale" }
+        "data": {
+          "serial_port": "Porta seriale"
+        }
       },
       "tcp": {
         "title": "Gateway TCP",
         "description": "Gateway in modalità TCP server trasparente, 57600 8N1.",
-        "data": { "host": "Host", "port": "Porta" }
+        "data": {
+          "host": "Host",
+          "port": "Porta"
+        }
       },
       "bus": {
         "title": "Impostazioni del bus",
@@ -30,6 +35,14 @@
         "data_description": {
           "protocol_version": "Determina l'algoritmo di checksum e i comandi disponibili.",
           "server_address": "Indirizzo usato da Home Assistant come mittente. Non deve coincidere con quello di un dispositivo."
+        }
+      },
+      "offline": {
+        "title": "Bus non raggiungibile",
+        "description": "Impossibile raggiungere il bus: {error}\n\nPuoi riprovare oppure salvare comunque la configurazione. L'integrazione continua a tentare la connessione e i dispositivi risultano non disponibili finché il bus non risponde.",
+        "menu_options": {
+          "retry": "Riprova",
+          "save_offline": "Salva comunque"
         }
       }
     },
@@ -65,7 +78,10 @@
       "scan": {
         "title": "Cerca sul bus",
         "description": "Interroga ogni indirizzo dell'intervallo. Circa 0,15 s per indirizzo.",
-        "data": { "first": "Primo indirizzo", "last": "Ultimo indirizzo" }
+        "data": {
+          "first": "Primo indirizzo",
+          "last": "Ultimo indirizzo"
+        }
       },
       "scan_done": {
         "title": "Ricerca terminata",
@@ -73,7 +89,9 @@
       },
       "remove_device": {
         "title": "Rimuovi dispositivi",
-        "data": { "addresses": "Dispositivi" }
+        "data": {
+          "addresses": "Dispositivi"
+        }
       },
       "settings": {
         "title": "Polling e meteo",
@@ -92,45 +110,146 @@
   },
   "entity": {
     "number": {
-      "tone_high": { "name": "Alti" },
-      "tone_mid": { "name": "Medi" },
-      "tone_low": { "name": "Bassi" },
-      "fm_frequency": { "name": "Frequenza FM" }
+      "tone_high": {
+        "name": "Alti"
+      },
+      "tone_mid": {
+        "name": "Medi"
+      },
+      "tone_low": {
+        "name": "Bassi"
+      },
+      "fm_frequency": {
+        "name": "Frequenza FM"
+      }
     },
     "button": {
-      "seek_prev": { "name": "Stazione precedente" },
-      "seek_next": { "name": "Stazione successiva" },
-      "album_prev": { "name": "Album precedente" },
-      "album_next": { "name": "Album successivo" },
-      "preset_1": { "name": "Memoria 1" },
-      "preset_2": { "name": "Memoria 2" },
-      "preset_3": { "name": "Memoria 3" },
-      "preset_4": { "name": "Memoria 4" },
-      "preset_5": { "name": "Memoria 5" },
-      "preset_6": { "name": "Memoria 6" }
+      "seek_prev": {
+        "name": "Stazione precedente"
+      },
+      "seek_next": {
+        "name": "Stazione successiva"
+      },
+      "album_prev": {
+        "name": "Album precedente"
+      },
+      "album_next": {
+        "name": "Album successivo"
+      },
+      "preset_1": {
+        "name": "Memoria 1"
+      },
+      "preset_2": {
+        "name": "Memoria 2"
+      },
+      "preset_3": {
+        "name": "Memoria 3"
+      },
+      "preset_4": {
+        "name": "Memoria 4"
+      },
+      "preset_5": {
+        "name": "Memoria 5"
+      },
+      "preset_6": {
+        "name": "Memoria 6"
+      }
     },
     "sensor": {
-      "station": { "name": "Stazione radio" },
-      "album": { "name": "Album" },
-      "track": { "name": "Brano" },
-      "room_temperature": { "name": "Temperatura ambiente" },
-      "room_humidity": { "name": "Umidità ambiente" },
-      "dew_point": { "name": "Punto di rugiada" },
-      "spare_temp_1": { "name": "Temperatura ausiliaria 1" },
-      "spare_temp_2": { "name": "Temperatura ausiliaria 2" }
+      "station": {
+        "name": "Stazione radio"
+      },
+      "album": {
+        "name": "Album"
+      },
+      "track": {
+        "name": "Brano"
+      },
+      "room_temperature": {
+        "name": "Temperatura ambiente"
+      },
+      "room_humidity": {
+        "name": "Umidità ambiente"
+      },
+      "dew_point": {
+        "name": "Punto di rugiada"
+      },
+      "spare_temp_1": {
+        "name": "Temperatura ausiliaria 1"
+      },
+      "spare_temp_2": {
+        "name": "Temperatura ausiliaria 2"
+      },
+      "bus_status": {
+        "name": "Stato bus",
+        "state": {
+          "online": "Online",
+          "degraded": "Alcuni dispositivi offline",
+          "no_response": "Nessun dispositivo risponde",
+          "offline": "Offline"
+        }
+      },
+      "devices_online": {
+        "name": "Dispositivi online"
+      },
+      "devices_offline": {
+        "name": "Dispositivi offline"
+      },
+      "timeouts": {
+        "name": "Timeout"
+      },
+      "retries": {
+        "name": "Nuovi tentativi"
+      },
+      "link_errors": {
+        "name": "Errori di collegamento"
+      },
+      "last_error": {
+        "name": "Ultimo errore"
+      },
+      "last_exchange": {
+        "name": "Ultima risposta"
+      },
+      "last_seen": {
+        "name": "Ultimo contatto"
+      }
     },
     "binary_sensor": {
-      "input_1": { "name": "Ingresso 1" },
-      "input_2": { "name": "Ingresso 2" },
-      "input_3": { "name": "Ingresso 3" },
-      "heating": { "name": "Riscaldamento" },
-      "output_1": { "name": "Uscita ausiliaria 1" },
-      "output_2": { "name": "Uscita ausiliaria 2" },
-      "output_3": { "name": "Uscita ausiliaria 3" },
-      "output_4": { "name": "Uscita ausiliaria 4" }
+      "input_1": {
+        "name": "Ingresso 1"
+      },
+      "input_2": {
+        "name": "Ingresso 2"
+      },
+      "input_3": {
+        "name": "Ingresso 3"
+      },
+      "heating": {
+        "name": "Riscaldamento"
+      },
+      "output_1": {
+        "name": "Uscita ausiliaria 1"
+      },
+      "output_2": {
+        "name": "Uscita ausiliaria 2"
+      },
+      "output_3": {
+        "name": "Uscita ausiliaria 3"
+      },
+      "output_4": {
+        "name": "Uscita ausiliaria 4"
+      },
+      "bus_connection": {
+        "name": "Connessione"
+      },
+      "node_online": {
+        "name": "Online"
+      }
     },
     "climate": {
-      "room": { "name": "Termostato ambiente" }
+      "room": {
+        "name": "Termostato ambiente"
+      }
     }
   },
   "services": {
@@ -138,7 +257,10 @@
       "name": "Invia messaggio",
       "description": "Mostra un testo sul display del dispositivo.",
       "fields": {
-        "message": { "name": "Messaggio", "description": "Testo da mostrare (max 40 caratteri)." },
+        "message": {
+          "name": "Messaggio",
+          "description": "Testo da mostrare (max 40 caratteri)."
+        },
         "priority": {
           "name": "Priorità",
           "description": "0 = solo schermata di standby, 1 = pop-up, 2 = pop-up con priorità maggiore."

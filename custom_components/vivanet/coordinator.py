@@ -3,18 +3,30 @@
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.util import dt as dt_util
 
 from . import protocol as p
 from .bus import BusConnectionError, BusTimeout, VivaNetBus, VivaNetError
-from .const import CONF_ADDRESS, CONF_DOMUS, DOMAIN, UNAVAILABLE_BACKOFF_CYCLES
+from .const import (
+    BUS_STATUS_DEGRADED,
+    BUS_STATUS_NO_RESPONSE,
+    BUS_STATUS_OFFLINE,
+    BUS_STATUS_ONLINE,
+    CONF_ADDRESS,
+    CONF_DOMUS,
+    DOMAIN,
+    LINK_RETRY_MAX_SECONDS,
+    UNAVAILABLE_BACKOFF_CYCLES,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -26,6 +38,8 @@ class DeviceData:
     address: int
     available: bool = False
     failures: int = 0
+    last_seen: datetime | None = None
+    last_error: str | None = None
     status: p.DeviceStatus | None = None
     station: str | None = None
     album: str | None = None
@@ -56,11 +70,72 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
         self._by_address = {d[CONF_ADDRESS]: d for d in devices}
         self._state = {d[CONF_ADDRESS]: DeviceData(d[CONF_ADDRESS]) for d in devices}
         self._cycle = 0
+        self._interval = interval
+        #: last link error (serial port / TCP gateway); None while the link works
+        self.link_error: str | None = None
+        self._link_failures = 0
+        self._next_link_try = 0.0
+        self._last_status: str | None = None
+
+    # -- bus status ------------------------------------------------------------
+
+    @property
+    def link_up(self) -> bool:
+        return self.link_error is None and self.bus.link_up
+
+    @property
+    def devices_online(self) -> int:
+        return sum(1 for d in self._state.values() if d.available)
+
+    @property
+    def devices_offline(self) -> int:
+        return len(self._state) - self.devices_online
+
+    @property
+    def bus_status(self) -> str:
+        """offline: link down; no_response: link up but nobody answers;
+        degraded: some devices do not answer; online: everything fine."""
+        if not self.link_up:
+            return BUS_STATUS_OFFLINE
+        if not self._state:
+            return BUS_STATUS_ONLINE
+        if self.devices_online == 0:
+            return BUS_STATUS_NO_RESPONSE
+        if self.devices_offline:
+            return BUS_STATUS_DEGRADED
+        return BUS_STATUS_ONLINE
+
+    def _log_status_change(self) -> None:
+        status = self.bus_status
+        if status == self._last_status:
+            return
+        previous, self._last_status = self._last_status, status
+        if status == BUS_STATUS_OFFLINE:
+            _LOGGER.warning("Bus %s is offline: %s", self.config_entry.title, self.link_error)
+        elif previous is not None:
+            _LOGGER.info("Bus %s status: %s -> %s", self.config_entry.title, previous, status)
+
+    def _link_failed(self, err: Exception) -> None:
+        """The serial port / gateway is unreachable: every device is unavailable."""
+        self.link_error = str(err)
+        self._link_failures += 1
+        delay = min(self._interval * 2 ** (self._link_failures - 1), LINK_RETRY_MAX_SECONDS)
+        self._next_link_try = time.monotonic() + delay
+        for state in self._state.values():
+            state.available = False
+            state.last_error = self.link_error
+
+    def _link_ok(self) -> None:
+        self.link_error = None
+        self._link_failures = 0
 
     # -- polling ---------------------------------------------------------------
 
     async def _async_update_data(self) -> dict[int, DeviceData]:
         self._cycle += 1
+        if time.monotonic() < self._next_link_try:
+            # link down: do not hammer the port / gateway, retry with a growing delay
+            return dict(self._state)
         for dev in self.devices:
             state = self._state[dev[CONF_ADDRESS]]
             if (
@@ -72,18 +147,31 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
             try:
                 await self._poll_device(dev, state)
             except BusConnectionError as err:
-                raise UpdateFailed(f"bus link error: {err}") from err
+                self._link_failed(err)
+                break
             except VivaNetError as err:
+                self._link_ok()
                 state.failures += 1
+                state.last_error = str(err)
                 if state.failures >= 2 and state.available:
-                    _LOGGER.info("Device %s stopped answering: %s", state.address, err)
+                    _LOGGER.warning("Device %s stopped answering: %s", state.address, err)
                 if state.failures >= 2:
                     state.available = False
             else:
+                self._link_ok()
                 if not state.available:
-                    _LOGGER.debug("Device %s is online", state.address)
-                state.available = True
-                state.failures = 0
+                    _LOGGER.info("Device %s is online", state.address)
+                self._mark_online(state)
+        else:
+            if not self.devices and not self.bus.link_up:
+                # nothing to poll yet: still verify the link so the status is meaningful
+                try:
+                    await self.bus.connect()
+                except BusConnectionError as err:
+                    self._link_failed(err)
+                else:
+                    self._link_ok()
+        self._log_status_change()
         return dict(self._state)
 
     async def _poll_device(self, dev: dict[str, Any], state: DeviceData) -> None:
@@ -124,6 +212,8 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
     def _mark_online(self, state: DeviceData) -> None:
         state.available = True
         state.failures = 0
+        state.last_error = None
+        state.last_seen = dt_util.utcnow()
 
     async def async_write(self, address: int, **fields: Any) -> None:
         """Write device fields and publish the status returned by the device."""

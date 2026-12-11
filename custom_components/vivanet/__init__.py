@@ -6,12 +6,12 @@ protocol version and up to 31 devices.  Home Assistant is the bus master.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.util import dt as dt_util
 
@@ -35,6 +35,8 @@ from .const import (
 from .coordinator import VivaNetCoordinator
 from .transport import SerialTransport, TcpTransport, Transport
 from .weather import async_setup_weather_push
+
+_LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [
     Platform.MEDIA_PLAYER,
@@ -74,7 +76,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: VivaNetConfigEntry) -> b
     try:
         await bus.connect()
     except BusConnectionError as err:
-        raise ConfigEntryNotReady(str(err)) from err
+        # An offline bus must not block the setup: the coordinator keeps retrying and the
+        # bus status entities report the problem until the link comes up.
+        _LOGGER.warning("Bus %s is not reachable yet: %s", entry.title, err)
 
     devices = list(options.get(CONF_DEVICES, []))
     coordinator = VivaNetCoordinator(

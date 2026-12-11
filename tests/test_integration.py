@@ -8,8 +8,10 @@ import pytest
 from fake_device import FakeBus, FakeSlave
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.config_entries import ConfigEntryState
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.vivanet.transport import TransportError as HaTransportError
 from custom_components.vivanet.const import (
     CONF_ADDRESS,
     CONF_CA20,
@@ -50,8 +52,10 @@ def _enable(enable_custom_integrations):
     yield
 
 
-async def _setup(hass: HomeAssistant, devices, slaves):
+async def _setup(hass: HomeAssistant, devices, slaves, offline=False):
     fake = FakeBus(3, slaves)
+    fake.error_cls = HaTransportError
+    fake.offline = offline
     entry = MockConfigEntry(
         domain=DOMAIN,
         data=DATA,
@@ -276,3 +280,121 @@ async def test_options_flow_scan_add_remove(hass: HomeAssistant):
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()
+
+
+async def _refresh(hass: HomeAssistant, entry):
+    """Run the next polling cycle now (skipping the link retry delay)."""
+    coordinator = entry.runtime_data.coordinator
+    coordinator._next_link_try = 0
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+
+async def test_setup_with_bus_offline_then_recovers(hass: HomeAssistant):
+    """An unreachable bus must not block the setup; everything recovers when it comes up."""
+    entry, fake, patcher = await _setup(
+        hass, [dev(1, "Soggiorno")], [FakeSlave(1)], offline=True
+    )
+    try:
+        assert entry.state is ConfigEntryState.LOADED
+        assert hass.states.get("media_player.soggiorno").state == "unavailable"
+        assert hass.states.get("sensor.vivanet_bus_status").state == "offline"
+        assert hass.states.get("binary_sensor.vivanet_connection").state == "off"
+        assert "refused" in hass.states.get("sensor.vivanet_last_error").state
+        assert int(hass.states.get("sensor.vivanet_link_errors").state) >= 1
+        # the node diagnostics stay readable while the device is unavailable
+        assert hass.states.get("binary_sensor.soggiorno_online").state == "off"
+
+        fake.offline = False
+        await _refresh(hass, entry)
+        assert hass.states.get("sensor.vivanet_bus_status").state == "online"
+        assert hass.states.get("binary_sensor.vivanet_connection").state == "on"
+        assert hass.states.get("media_player.soggiorno").state == "off"
+        assert hass.states.get("binary_sensor.soggiorno_online").state == "on"
+        assert hass.states.get("sensor.soggiorno_last_seen").state != "unknown"
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_bus_status_with_offline_nodes(hass: HomeAssistant):
+    entry, fake, patcher = await _setup(
+        hass, [dev(1, "Soggiorno"), dev(9, "Assente")], [FakeSlave(1)]
+    )
+    try:
+        # two failed polls are needed before a node is declared offline
+        await _refresh(hass, entry)
+        assert hass.states.get("sensor.vivanet_bus_status").state == "degraded"
+        assert hass.states.get("sensor.vivanet_devices_online").state == "1"
+        assert hass.states.get("sensor.vivanet_devices_offline").state == "1"
+        node = hass.states.get("binary_sensor.assente_online")
+        assert node.state == "off" and node.attributes["failures"] >= 2
+        assert "9" in node.attributes["last_error"]
+        assert int(hass.states.get("sensor.vivanet_timeouts").state) >= 2
+        assert hass.states.get("binary_sensor.soggiorno_online").state == "on"
+
+        # nobody answers any more: the link is fine but the bus is silent
+        fake.slaves.clear()
+        for _ in range(3):
+            await _refresh(hass, entry)
+        assert hass.states.get("sensor.vivanet_bus_status").state == "no_response"
+        assert hass.states.get("binary_sensor.vivanet_connection").state == "on"
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_config_flow_saves_an_offline_bus(hass: HomeAssistant):
+    fake = FakeBus(3, [])
+    fake.error_cls = HaTransportError
+    fake.offline = True
+    with patch("custom_components.vivanet.config_flow.build_transport", return_value=fake):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "tcp"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": "192.0.2.60", "port": 8899}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {"name": "Cantina", "protocol_version": "3", "server_address": 0},
+        )
+        assert result["type"] is FlowResultType.MENU and result["step_id"] == "offline"
+        assert "refused" in result["description_placeholders"]["error"]
+
+        # still offline: retry brings the same menu back
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "retry"}
+        )
+        assert result["type"] is FlowResultType.MENU and result["step_id"] == "offline"
+
+        # the bus comes up: retry creates the entry
+        fake.offline = False
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "retry"}
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+
+    # and the explicit "save anyway" path
+    fake = FakeBus(3, [])
+    fake.error_cls = HaTransportError
+    fake.offline = True
+    with patch("custom_components.vivanet.config_flow.build_transport", return_value=fake):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "tcp"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"host": "192.0.2.61", "port": 8899}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {"name": "Garage", "protocol_version": "3", "server_address": 0},
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "save_offline"}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == "Garage"
+    assert result["data"]["host"] == "192.0.2.61"
