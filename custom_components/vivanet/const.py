@@ -71,11 +71,20 @@ ATTR_MESSAGE = "message"
 SERVICE_SEND_MESSAGE = "send_message"
 
 
+def default_device_name(address: int) -> str:
+    """Placeholder name of a device nobody has named yet."""
+    return f"VivaNET {address}"
+
+
+def has_default_name(device: dict[str, object]) -> bool:
+    return device.get(CONF_NAME) == default_device_name(int(device[CONF_ADDRESS]))  # type: ignore[arg-type]
+
+
 def new_device_entry(address: int) -> dict[str, object]:
-    """Config of a device found on the bus: the user can rename it afterwards."""
+    """Config of a device found on the bus: the user is asked to give it a name."""
     return {
         CONF_ADDRESS: address,
-        CONF_NAME: f"VivaNET {address}",
+        CONF_NAME: default_device_name(address),
         CONF_MODEL: MODEL_FREENET,
         CONF_DOMUS: False,
         CONF_CA20: False,

@@ -261,11 +261,15 @@ async def test_options_flow_scan_add_remove(hass: HomeAssistant):
         # rename + enable domus on 4
         result = await hass.config_entries.options.async_init(entry.entry_id)
         result = await hass.config_entries.options.async_configure(
-            result["flow_id"], {"next_step_id": "add_device"}
+            result["flow_id"], {"next_step_id": "edit_device"}
         )
         result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"address": "4"}
+        )
+        assert result["step_id"] == "edit_device_details"
+        result = await hass.config_entries.options.async_configure(
             result["flow_id"],
-            {"address": 4, "name": "Studio", "model": "FREESource MK3", "domus": True, "ca20_mode": False},
+            {"name": "Studio", "model": "FREESource MK3", "domus": True, "ca20_mode": False},
         )
         assert result["type"] is FlowResultType.CREATE_ENTRY
         await hass.async_block_till_done()
@@ -478,6 +482,102 @@ async def test_auto_discovery_respects_options_and_removed_nodes(hass: HomeAssis
             await hass.async_block_till_done()
             assert [d[CONF_ADDRESS] for d in entry.options[CONF_DEVICES]] == [1, 4, 7]
             assert entry.options["ignored_addresses"] == []
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def _options(hass, entry, step, *inputs):
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": step}
+    )
+    for user_input in inputs:
+        result = await hass.config_entries.options.async_configure(result["flow_id"], user_input)
+    return result
+
+
+async def test_add_device_by_address_with_custom_name(hass: HomeAssistant):
+    """Nodes can be added by hand even while they are offline; the name is mandatory."""
+    entry, _, patcher = await _setup(hass, [dev(1, "Soggiorno")], [FakeSlave(1)])
+    try:
+        form = {"model": "FREENET MK3", "domus": False, "ca20_mode": False}
+
+        # an existing address, an empty name and a name already taken are rejected
+        result = await _options(hass, entry, "add_device", {"address": 1, "name": "Altro", **form})
+        assert result["errors"] == {"address": "address_exists"}
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"address": 5, "name": "   ", **form}
+        )
+        assert result["errors"] == {"name": "name_required"}
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"address": 5, "name": "soggiorno", **form}
+        )
+        assert result["errors"] == {"name": "name_exists"}
+
+        # valid: node 5 is not even on the bus, it is configured anyway
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"address": 5, "name": "  Camera  ", **form}
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+        assert [(d[CONF_ADDRESS], d[CONF_NAME]) for d in entry.options[CONF_DEVICES]] == [
+            (1, "Soggiorno"),
+            (5, "Camera"),
+        ]
+        assert hass.states.get("media_player.camera").state == "unavailable"
+        assert hass.states.get("binary_sensor.camera_online").state == "off"
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_edit_device_renames_and_keeps_name_unique(hass: HomeAssistant):
+    entry, _, patcher = await _setup(
+        hass, [dev(1, "Soggiorno"), dev(2, "Cucina")], [FakeSlave(1), FakeSlave(2)]
+    )
+    try:
+        result = await _options(hass, entry, "edit_device", {"address": "2"})
+        assert result["step_id"] == "edit_device_details"
+        # the current values are proposed
+        keys = {str(k): k for k in result["data_schema"].schema}
+        assert keys["name"].description["suggested_value"] == "Cucina"
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"name": "SOGGIORNO", "model": "FREENET MK3"}
+        )
+        assert result["errors"] == {"name": "name_exists"}
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"name": "Cucina grande", "model": "FREENET MK3", "domus": True}
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+        # Home Assistant keeps the entity_id and shows the new name
+        assert hass.states.get("media_player.cucina").attributes["friendly_name"] == "Cucina grande"
+        assert hass.states.get("sensor.cucina_grande_room_temperature") is not None
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_discovered_nodes_ask_for_a_name_until_renamed(hass: HomeAssistant):
+    """A node found automatically keeps a placeholder name and a Repairs notice until the
+    user gives it a name of their own."""
+    from homeassistant.helpers import issue_registry as ir
+
+    entry, _, patcher = await _setup(hass, [], [FakeSlave(4)])
+    try:
+        await entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+        registry = ir.async_get(hass)
+        issue_id = f"{entry.entry_id}_unnamed_4"
+        issue = registry.async_get_issue(DOMAIN, issue_id)
+        assert issue is not None and issue.translation_placeholders["address"] == "4"
+        assert hass.states.get("media_player.vivanet_4") is not None
+
+        await _options(hass, entry, "edit_device", {"address": "4"}, {"name": "Studio", "model": "FREENET MK3"})
+        await hass.async_block_till_done()
+        assert hass.states.get("media_player.vivanet_4").attributes["friendly_name"] == "Studio"
+        assert registry.async_get_issue(DOMAIN, issue_id) is None
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()

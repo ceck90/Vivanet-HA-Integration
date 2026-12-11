@@ -58,15 +58,16 @@
       "init": {
         "title": "VivaNET bus",
         "menu_options": {
-          "add_device": "Add or update a device",
+          "add_device": "Add a device by address",
+          "edit_device": "Rename or edit a device",
           "scan": "Scan the bus for devices",
           "remove_device": "Remove devices",
           "settings": "Polling and weather settings"
         }
       },
       "add_device": {
-        "title": "Device",
-        "description": "Entering an address that already exists updates that device.",
+        "title": "Add a device",
+        "description": "Enter the bus address of the device and the name you want to see in Home Assistant. The device does not need to be online now.",
         "data": {
           "address": "Bus address (1-127)",
           "name": "Name",
@@ -85,7 +86,7 @@
       },
       "scan_done": {
         "title": "Scan finished",
-        "description": "Devices that answered ({count}): {found}. New ones were added as \"VivaNET\" followed by the address (for example \"VivaNET 12\"); rename them with \"Add or update a device\"."
+        "description": "Devices that answered ({count}): {found}. New ones were added with the default name \"VivaNET\" plus the address; give them a name with \"Rename or edit a device\"."
       },
       "remove_device": {
         "title": "Remove devices",
@@ -105,11 +106,30 @@
         "data_description": {
           "auto_discovery": "Probes the addresses with no configured device, a few per cycle, and adds the ones that answer. Devices you remove are not added again."
         }
+      },
+      "edit_device": {
+        "title": "Rename or edit a device",
+        "description": "Devices marked with * still have the default name: give them a name of your own.",
+        "data": {
+          "address": "Device"
+        }
+      },
+      "edit_device_details": {
+        "title": "Device at address {address}",
+        "data": {
+          "name": "Name",
+          "model": "Model",
+          "domus": "Has Domus (room temperature / humidity / set point)",
+          "ca20_mode": "Connected to a CA20/21 matrix (enables its inputs as sources)"
+        }
       }
     },
     "error": {
       "cannot_connect": "Cannot reach the bus.",
-      "too_many_devices": "A bus supports at most 31 devices."
+      "too_many_devices": "A bus supports at most 31 devices.",
+      "address_exists": "A device with this address already exists: use \"Rename or edit a device\".",
+      "name_required": "Enter a name.",
+      "name_exists": "Another device on this bus already has this name."
     }
   },
   "entity": {
@@ -270,6 +290,12 @@
           "description": "0 = standby screen only, 1 = pop-up, 2 = pop-up with higher priority."
         }
       }
+    }
+  },
+  "issues": {
+    "device_needs_name": {
+      "title": "Give a name to the VivaNET device at address {address}",
+      "description": "A device was found at address {address} on the bus \"{bus}\" and still has its default name. Open the VivaNET integration, choose Configure, then \"Rename or edit a device\", and set a name (and its model and options). This notice disappears once it has a name of your own."
     }
   }
 }

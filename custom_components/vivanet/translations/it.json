@@ -58,21 +58,22 @@
       "init": {
         "title": "Bus VivaNET",
         "menu_options": {
-          "add_device": "Aggiungi o modifica un dispositivo",
+          "add_device": "Aggiungi un dispositivo per indirizzo",
+          "edit_device": "Rinomina o modifica un dispositivo",
           "scan": "Cerca dispositivi sul bus",
           "remove_device": "Rimuovi dispositivi",
           "settings": "Polling e meteo"
         }
       },
       "add_device": {
-        "title": "Dispositivo",
-        "description": "Se l'indirizzo esiste già, il dispositivo viene aggiornato.",
+        "title": "Aggiungi un dispositivo",
+        "description": "Inserisci l'indirizzo del dispositivo sul bus e il nome che vuoi vedere in Home Assistant. Il dispositivo non deve essere necessariamente online adesso.",
         "data": {
           "address": "Indirizzo sul bus (1-127)",
           "name": "Nome",
           "model": "Modello",
-          "domus": "Ha Domus (temperatura / umidità / setpoint ambiente)",
-          "ca20_mode": "Collegato a una matrice CA20/21 (abilita i suoi ingressi come sorgenti)"
+          "domus": "Ha il Domus (temperatura / umidità / setpoint ambiente)",
+          "ca20_mode": "Collegato a una matrice CA20/21 (abilita gli ingressi come sorgenti)"
         }
       },
       "scan": {
@@ -85,7 +86,7 @@
       },
       "scan_done": {
         "title": "Ricerca terminata",
-        "description": "Dispositivi che hanno risposto ({count}): {found}. Quelli nuovi sono stati aggiunti come \"VivaNET\" seguito dall'indirizzo (ad esempio \"VivaNET 12\"); rinominali con \"Aggiungi o modifica un dispositivo\"."
+        "description": "Dispositivi che hanno risposto ({count}): {found}. Quelli nuovi sono stati aggiunti con il nome predefinito \"VivaNET\" più l'indirizzo; dai loro un nome con \"Rinomina o modifica un dispositivo\"."
       },
       "remove_device": {
         "title": "Rimuovi dispositivi",
@@ -105,11 +106,30 @@
         "data_description": {
           "auto_discovery": "Interroga gli indirizzi senza dispositivo configurato, pochi per ciclo, e aggiunge quelli che rispondono. I dispositivi che rimuovi non vengono riaggiunti."
         }
+      },
+      "edit_device": {
+        "title": "Rinomina o modifica un dispositivo",
+        "description": "I dispositivi con * hanno ancora il nome predefinito: dai loro un nome tuo.",
+        "data": {
+          "address": "Dispositivo"
+        }
+      },
+      "edit_device_details": {
+        "title": "Dispositivo all'indirizzo {address}",
+        "data": {
+          "name": "Nome",
+          "model": "Modello",
+          "domus": "Ha il Domus (temperatura / umidità / setpoint ambiente)",
+          "ca20_mode": "Collegato a una matrice CA20/21 (abilita gli ingressi come sorgenti)"
+        }
       }
     },
     "error": {
       "cannot_connect": "Impossibile raggiungere il bus.",
-      "too_many_devices": "Un bus supporta al massimo 31 dispositivi."
+      "too_many_devices": "Un bus supporta al massimo 31 dispositivi.",
+      "address_exists": "Esiste già un dispositivo con questo indirizzo: usa \"Rinomina o modifica un dispositivo\".",
+      "name_required": "Inserisci un nome.",
+      "name_exists": "Un altro dispositivo di questo bus ha già questo nome."
     }
   },
   "entity": {
@@ -270,6 +290,12 @@
           "description": "0 = solo schermata di standby, 1 = pop-up, 2 = pop-up con priorità maggiore."
         }
       }
+    }
+  },
+  "issues": {
+    "device_needs_name": {
+      "title": "Dai un nome al dispositivo VivaNET all'indirizzo {address}",
+      "description": "È stato trovato un dispositivo all'indirizzo {address} sul bus \"{bus}\" e ha ancora il nome predefinito. Apri l'integrazione VivaNET, scegli Configura, poi \"Rinomina o modifica un dispositivo\", e imposta un nome (con modello e opzioni). L'avviso scompare quando il dispositivo ha un nome tuo."
     }
   }
 }

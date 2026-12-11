@@ -58,8 +58,13 @@ Two options, equivalent for the integration:
 2. Open *Configure* on the bus entry:
    - **Scan the bus for devices**: queries a range of addresses (~0.15 s each) and adds the ones
      that answer.
-   - **Add or update a device**: name, model and two options: *Domus* (enables room
-     temperature/humidity/set point) and *CA20/21* (enables the matrix inputs as sources).
+   - **Add a device by address**: bus address, a **name of your own** (required, unique on the bus),
+     model and two options: *Domus* (enables room temperature/humidity/set point) and *CA20/21*
+     (enables the matrix inputs as sources). The device does not need to be online: an unreachable
+     device is simply shown as unavailable until it answers.
+   - **Rename or edit a device**: pick it from the list (devices that still have the default name are
+     marked with `*`) to change its name, model and options. Home Assistant keeps the original
+     `entity_id` of existing entities and shows the new name.
    - **Polling and weather settings**: interval, timeout, retries, automatic discovery and,
      optionally, a `weather` entity whose data (icon, temperature, humidity, pressure) is broadcast to the devices every
      5 minutes.
@@ -105,8 +110,10 @@ QUERY and WRITE, i.e. on every poll.
 With *Discover devices automatically* on (the default), every polling cycle also sends a QUERY to a few
 addresses that have no configured device. Addresses are visited in rotation: 2 per cycle (about 5
 minutes for the whole range with the default interval), 8 per cycle while the bus has no device at all.
-A device that answers is added as "VivaNET" followed by its address (for example "VivaNET 12"); rename it and set its model and options in
-*Configure → Add or update a device*. Notes:
+A device that answers is added with the placeholder name "VivaNET" followed by its address (for
+example "VivaNET 12") and a notice appears in *Settings → Repairs* asking you to give it a name: use
+*Configure → Rename or edit a device*. The notice disappears once the device has a name of your own.
+You can also add devices yourself by address (see above), with or without discovery. Notes:
 
 - Probing starts only after the setup is complete and the link works.
 - A device you remove is not added again automatically; *Scan the bus for devices* (manual) adds it

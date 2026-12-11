@@ -47,6 +47,7 @@ from .const import (
     MAX_DEVICES_PER_BUS,
     MODEL_FREENET,
     MODELS,
+    has_default_name,
     new_device_entry,
 )
 
@@ -233,6 +234,7 @@ class VivaNetOptionsFlow(OptionsFlow):
     def __init__(self) -> None:
         self._options: dict[str, Any] | None = None
         self._found: list[int] = []
+        self._edit_address: int = 0
 
     @property
     def options(self) -> dict[str, Any]:
@@ -256,51 +258,142 @@ class VivaNetOptionsFlow(OptionsFlow):
         return self.async_create_entry(data=self.options)
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return self.async_show_menu(
-            step_id="init",
-            menu_options=["add_device", "scan", "remove_device", "settings"],
-        )
+        has_devices = bool(self.options[CONF_DEVICES])
+        menu = ["add_device"]
+        if has_devices:
+            menu.append("edit_device")
+        menu.append("scan")
+        if has_devices:
+            menu.append("remove_device")
+        menu.append("settings")
+        return self.async_show_menu(step_id="init", menu_options=menu)
 
-    # -- add / update ----------------------------------------------------------------
+    # -- add / edit ------------------------------------------------------------------
+
+    def _validate_device(
+        self, address: int, name: str, *, is_new: bool
+    ) -> tuple[str, dict[str, str]]:
+        """Return the cleaned name and the form errors (empty when valid)."""
+        devices: list[dict[str, Any]] = self.options[CONF_DEVICES]
+        name = name.strip()
+        errors: dict[str, str] = {}
+        if is_new and any(d[CONF_ADDRESS] == address for d in devices):
+            errors[CONF_ADDRESS] = "address_exists"
+        elif is_new and len(devices) >= MAX_DEVICES_PER_BUS:
+            errors["base"] = "too_many_devices"
+        if not name:
+            errors[CONF_NAME] = "name_required"
+        elif any(
+            d[CONF_NAME].casefold() == name.casefold() and d[CONF_ADDRESS] != address
+            for d in devices
+        ):
+            errors[CONF_NAME] = "name_exists"
+        return name, errors
+
+    def _store_device(self, address: int, name: str, user_input: dict[str, Any]) -> None:
+        devices: list[dict[str, Any]] = self.options[CONF_DEVICES]
+        entry = {
+            CONF_ADDRESS: address,
+            CONF_NAME: name,
+            CONF_MODEL: user_input[CONF_MODEL],
+            CONF_DOMUS: user_input.get(CONF_DOMUS, False),
+            CONF_CA20: user_input.get(CONF_CA20, False),
+        }
+        devices[:] = [d for d in devices if d[CONF_ADDRESS] != address] + [entry]
+        devices.sort(key=lambda d: d[CONF_ADDRESS])
+        self._unignore({address})
+
+    @staticmethod
+    def _device_fields(defaults: dict[str, Any] | None = None) -> dict[Any, Any]:
+        d = defaults or {}
+        return {
+            vol.Required(CONF_NAME, description={"suggested_value": d.get(CONF_NAME)}): str,
+            vol.Required(CONF_MODEL, default=d.get(CONF_MODEL, MODEL_FREENET)): (
+                selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=MODELS, mode=selector.SelectSelectorMode.DROPDOWN
+                    )
+                )
+            ),
+            vol.Optional(CONF_DOMUS, default=d.get(CONF_DOMUS, False)): bool,
+            vol.Optional(CONF_CA20, default=d.get(CONF_CA20, False)): bool,
+        }
 
     async def async_step_add_device(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        """Add a device by its bus address, with a name chosen by the user."""
         errors: dict[str, str] = {}
-        devices: list[dict[str, Any]] = self.options[CONF_DEVICES]
         if user_input is not None:
             address = int(user_input[CONF_ADDRESS])
-            is_update = any(d[CONF_ADDRESS] == address for d in devices)
-            if not is_update and len(devices) >= MAX_DEVICES_PER_BUS:
-                errors["base"] = "too_many_devices"
-            else:
-                entry = {
-                    CONF_ADDRESS: address,
-                    CONF_NAME: user_input[CONF_NAME],
-                    CONF_MODEL: user_input[CONF_MODEL],
-                    CONF_DOMUS: user_input.get(CONF_DOMUS, False),
-                    CONF_CA20: user_input.get(CONF_CA20, False),
-                }
-                devices[:] = [d for d in devices if d[CONF_ADDRESS] != address] + [entry]
-                devices.sort(key=lambda d: d[CONF_ADDRESS])
-                self._unignore({address})
+            name, errors = self._validate_device(address, user_input[CONF_NAME], is_new=True)
+            if not errors:
+                self._store_device(address, name, user_input)
                 return self._save()
+        suggested = user_input or {}
         return self.async_show_form(
             step_id="add_device",
             errors=errors,
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_ADDRESS): _addr_selector(),
-                    vol.Required(CONF_NAME): str,
-                    vol.Required(CONF_MODEL, default=MODEL_FREENET): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=MODELS, mode=selector.SelectSelectorMode.DROPDOWN
-                        )
-                    ),
-                    vol.Optional(CONF_DOMUS, default=False): bool,
-                    vol.Optional(CONF_CA20, default=False): bool,
+                    vol.Required(
+                        CONF_ADDRESS, description={"suggested_value": suggested.get(CONF_ADDRESS)}
+                    ): _addr_selector(),
+                    **self._device_fields(suggested),
                 }
             ),
+        )
+
+    async def async_step_edit_device(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Pick the device to rename / reconfigure."""
+        devices: list[dict[str, Any]] = self.options[CONF_DEVICES]
+        if user_input is not None:
+            self._edit_address = int(user_input[CONF_ADDRESS])
+            return await self.async_step_edit_device_details()
+        return self.async_show_form(
+            step_id="edit_device",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_ADDRESS): selector.SelectSelector(
+                        selector.SelectSelectorConfig(
+                            options=[
+                                selector.SelectOptionDict(
+                                    value=str(d[CONF_ADDRESS]),
+                                    label=(
+                                        f"{d[CONF_NAME]} ({d[CONF_ADDRESS]})"
+                                        + (" *" if has_default_name(d) else "")
+                                    ),
+                                )
+                                for d in devices
+                            ],
+                            mode=selector.SelectSelectorMode.DROPDOWN,
+                        )
+                    )
+                }
+            ),
+        )
+
+    async def async_step_edit_device_details(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        devices: list[dict[str, Any]] = self.options[CONF_DEVICES]
+        address = self._edit_address
+        current = next((d for d in devices if d[CONF_ADDRESS] == address), None)
+        if current is None:
+            return await self.async_step_init()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            name, errors = self._validate_device(address, user_input[CONF_NAME], is_new=False)
+            if not errors:
+                self._store_device(address, name, user_input)
+                return self._save()
+        return self.async_show_form(
+            step_id="edit_device_details",
+            errors=errors,
+            description_placeholders={"address": str(address)},
+            data_schema=vol.Schema(self._device_fields(user_input or current)),
         )
 
     # -- scan ------------------------------------------------------------------------
