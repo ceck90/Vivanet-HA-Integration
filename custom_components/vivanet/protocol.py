@@ -412,13 +412,54 @@ def build_domus_query_payload() -> bytes:
     return bytes(2 + 16)
 
 
-def build_domus_write_payload(*, setpoint: float | None = None) -> bytes:
-    """Write the room set point (°C).  Other fields are read-only or spare."""
-    p = bytearray(2 + 16)
-    if setpoint is not None:
-        p[0] |= (1 << 5) | (1 << 6)  # Room SetPoint H / L
-        p[2 + 5], p[2 + 6] = _centi(setpoint)
-    return bytes(p)
+#: Domus fields the master can write: name -> (first byte in the 16 byte payload, size, kind).
+#: Write flags (PDF p. 24): WriteFLAG_H bit i enables data byte i (0-7), WriteFLAG_L bit i
+#: enables data byte 8+i. Temperatures are signed 16 bit, °C x 100; humidity is 0-100 %.
+DOMUS_WRITABLE: dict[str, tuple[int, int, str]] = {
+    "room_temp": (0, 2, "temp"),
+    "humidity": (2, 1, "percent"),
+    "dew_point": (3, 2, "temp"),
+    "setpoint": (5, 2, "temp"),
+    "temp1": (8, 2, "temp"),
+    "temp2": (10, 2, "temp"),
+}
+
+
+def build_domus_write_payload(
+    *,
+    setpoint: float | None = None,
+    room_temp: float | None = None,
+    humidity: float | None = None,
+    dew_point: float | None = None,
+    temp1: float | None = None,
+    temp2: float | None = None,
+) -> bytes:
+    """2 write-flag bytes + 16 data bytes; only the given fields are flagged for writing."""
+    values = {
+        "setpoint": setpoint,
+        "room_temp": room_temp,
+        "humidity": humidity,
+        "dew_point": dew_point,
+        "temp1": temp1,
+        "temp2": temp2,
+    }
+    flags = bytearray(2)
+    data = bytearray(16)
+    for name, value in values.items():
+        if value is None:
+            continue
+        offset, size, kind = DOMUS_WRITABLE[name]
+        if kind == "percent":
+            if not 0 <= value <= 100:
+                raise ValueError(f"{name} must be 0..100 %")
+            data[offset] = round(value)
+        else:
+            if not -327.68 <= value <= 327.67:
+                raise ValueError(f"{name} must be -327.68..327.67 °C")
+            data[offset], data[offset + 1] = _centi(value)
+        for index in range(offset, offset + size):
+            flags[index // 8] |= 1 << (index % 8)
+    return bytes(flags) + bytes(data)
 
 
 def decode_domus(payload: bytes) -> DomusStatus:

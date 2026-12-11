@@ -77,9 +77,24 @@ async def test_strings_media_domus():
         await bus.get_string(1, 0)
     await bus.media(1, track=p.NEXT)
     d = await bus.domus_query(1)
-    assert d.room_temp == -2.5 and d.humidity == 55 and d.setpoint == 21.5
+    # the Domus measures nothing itself: everything is 0 until the master writes it
+    assert (d.room_temp, d.humidity, d.dew_point, d.temp1, d.temp2) == (0, 0, 0, 0, 0)
+    assert d.setpoint == 21.5
     d = await bus.domus_set_setpoint(1, 19.5)
     assert d.setpoint == 19.5 and slaves[0].setpoint == 19.5
+
+
+@pytest.mark.asyncio
+async def test_domus_write_values_to_the_node():
+    bus, _, slaves = make()
+    d = await bus.domus_write(1, room_temp=22.5, humidity=55, dew_point=12.25, temp1=-5.0, temp2=30)
+    assert (d.room_temp, d.humidity, d.dew_point, d.temp1, d.temp2) == (22.5, 55, 12.25, -5.0, 30.0)
+    assert d.setpoint == 21.5  # not flagged: untouched
+    assert slaves[0].domus_value(0) == 22.5 and slaves[0].domus_value(8) == -5.0
+    # writing one field leaves the others as they were
+    d = await bus.domus_write(1, humidity=60)
+    assert d.humidity == 60 and d.room_temp == 22.5
+    assert slaves[1].domus_value(0) == 0  # the other node is not affected
 
 
 @pytest.mark.asyncio

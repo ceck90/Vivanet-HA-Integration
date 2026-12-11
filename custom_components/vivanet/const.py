@@ -29,6 +29,8 @@ CONF_NAME = "name"
 CONF_MODEL = "model"
 CONF_DOMUS = "domus"
 CONF_CA20 = "ca20_mode"
+#: Domus value -> source entity whose state Home Assistant sends to the device
+CONF_LINKS = "links"
 
 MODEL_FREENET = "FREENET MK3"
 MODEL_FREESOURCE = "FREESource MK3"
@@ -52,6 +54,9 @@ DISCOVERY_TIMEOUT = 0.12  # seconds; a QUERY reply takes a few ms
 #: an unreachable device is polled only once every N cycles
 UNAVAILABLE_BACKOFF_CYCLES = 6
 WEATHER_PUSH_MINUTES = 5
+DOMUS_PUSH_MINUTES = 5  # linked Domus values are re-sent this often (and when they change)
+#: Domus values that can be linked to another entity (keys of CONF_LINKS)
+DOMUS_LINK_FIELDS = ("room_temp", "humidity", "dew_point", "temp1", "temp2")
 #: while the serial port / gateway is unreachable, retry with a growing delay up to this
 LINK_RETRY_MAX_SECONDS = 60
 

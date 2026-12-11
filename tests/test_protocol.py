@@ -167,6 +167,46 @@ def test_domus_decode_and_write():
     assert p.build_domus_query_payload() == bytes(18)
 
 
+def test_domus_write_flags_follow_the_manual():
+    """WriteFLAG_H bit i enables data byte i, WriteFLAG_L bit i enables data byte 8+i (p. 24)."""
+    expected = {
+        "room_temp": (0b00000011, 0, 0),  # Room Temp. H, L
+        "humidity": (0b00000100, 0, 2),
+        "dew_point": (0b00011000, 0, 3),  # DewPoint H, L
+        "setpoint": (0b01100000, 0, 5),  # Room SetPoint H, L
+        "temp1": (0, 0b00000011, 8),
+        "temp2": (0, 0b00001100, 10),
+    }
+    for name, (flag_h, flag_l, offset) in expected.items():
+        w = p.build_domus_write_payload(**{name: 21.5 if name != "humidity" else 55})
+        assert len(w) == 18, name
+        assert (w[0], w[1]) == (flag_h, flag_l), name
+        size = 1 if name == "humidity" else 2
+        assert sum(1 for b in w[2:] if b) <= size  # only the flagged bytes are filled
+        if name == "humidity":
+            assert w[2 + offset] == 55
+        else:
+            assert (w[2 + offset] << 8) | w[2 + offset + 1] == 2150
+
+
+def test_domus_write_several_fields_and_negative_temperatures():
+    w = p.build_domus_write_payload(room_temp=-23.5, humidity=40, temp2=30.0)
+    assert (w[0], w[1]) == (0b00000111, 0b00001100)
+    assert (w[2], w[3]) == (0xF6, 0xD2)  # -23.50 C, manual example
+    assert w[2 + 2] == 40
+    assert (w[2 + 10] << 8) | w[2 + 11] == 3000
+    assert p.build_domus_write_payload() == bytes(18)
+
+
+def test_domus_write_rejects_out_of_range_values():
+    for kwargs in ({"humidity": 101}, {"humidity": -1}, {"room_temp": 400}, {"temp1": -400}):
+        try:
+            p.build_domus_write_payload(**kwargs)
+        except ValueError:
+            continue
+        raise AssertionError(f"{kwargs} should be rejected")
+
+
 # -- gp string / weather -----------------------------------------------------
 
 

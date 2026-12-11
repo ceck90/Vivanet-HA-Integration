@@ -88,13 +88,30 @@ async def test_setup_entities_and_controls(hass: HomeAssistant):
         assert hass.states.get("media_player.cucina").state == "off"
         assert hass.states.get("media_player.assente").state == "unavailable"
 
-        # domus data only for the device that has it
-        assert hass.states.get("sensor.soggiorno_room_temperature").state == "-2.5"
-        assert hass.states.get("sensor.soggiorno_room_humidity").state == "55"
+        # Domus values are inputs: 0 until Home Assistant writes them
+        assert hass.states.get("number.soggiorno_room_temperature").state == "0.0"
+        assert hass.states.get("number.soggiorno_room_humidity").state == "0"
         assert hass.states.get("climate.soggiorno_room_thermostat").attributes["temperature"] == 21.5
-        assert hass.states.get("sensor.cucina_room_temperature") is None
+        assert hass.states.get("number.cucina_room_temperature") is None  # no Domus
 
         call = hass.services.async_call
+        await call(
+            "number",
+            "set_value",
+            {"entity_id": "number.soggiorno_room_temperature", "value": 22.5},
+            blocking=True,
+        )
+        await call(
+            "number",
+            "set_value",
+            {"entity_id": "number.soggiorno_room_humidity", "value": 55},
+            blocking=True,
+        )
+        assert s1.domus_value(0) == 22.5 and s1.domus[2] == 55
+        assert hass.states.get("number.soggiorno_room_temperature").state == "22.5"
+        assert hass.states.get("number.soggiorno_room_humidity").state == "55"
+        assert hass.states.get("climate.soggiorno_room_thermostat").attributes["current_temperature"] == 22.5
+
         await call("media_player", "turn_on", {"entity_id": "media_player.soggiorno"}, blocking=True)
         assert s1.power and not s2.power
         assert hass.states.get("media_player.soggiorno").state == "on"
@@ -271,6 +288,8 @@ async def test_options_flow_scan_add_remove(hass: HomeAssistant):
             result["flow_id"],
             {"name": "Studio", "model": "FREESource MK3", "domus": True, "ca20_mode": False},
         )
+        assert result["step_id"] == "domus_links"  # a Domus can be linked to entities
+        result = await hass.config_entries.options.async_configure(result["flow_id"], {})
         assert result["type"] is FlowResultType.CREATE_ENTRY
         await hass.async_block_till_done()
         assert any(d[CONF_NAME] == "Studio" and d[CONF_DOMUS] for d in entry.options[CONF_DEVICES])
@@ -549,11 +568,13 @@ async def test_edit_device_renames_and_keeps_name_unique(hass: HomeAssistant):
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"name": "Cucina grande", "model": "FREENET MK3", "domus": True}
         )
+        assert result["step_id"] == "domus_links"
+        result = await hass.config_entries.options.async_configure(result["flow_id"], {})
         assert result["type"] is FlowResultType.CREATE_ENTRY
         await hass.async_block_till_done()
         # Home Assistant keeps the entity_id and shows the new name
         assert hass.states.get("media_player.cucina").attributes["friendly_name"] == "Cucina grande"
-        assert hass.states.get("sensor.cucina_grande_room_temperature") is not None
+        assert hass.states.get("number.cucina_grande_room_temperature") is not None
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()
@@ -578,6 +599,110 @@ async def test_discovered_nodes_ask_for_a_name_until_renamed(hass: HomeAssistant
         await hass.async_block_till_done()
         assert hass.states.get("media_player.vivanet_4").attributes["friendly_name"] == "Studio"
         assert registry.async_get_issue(DOMAIN, issue_id) is None
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def _set_source(hass, entity_id, value, unit=None):
+    attrs = {"unit_of_measurement": unit} if unit else {}
+    hass.states.async_set(entity_id, str(value), attrs)
+    await hass.async_block_till_done()
+
+
+async def test_domus_values_follow_linked_entities(hass: HomeAssistant):
+    """A Domus cannot measure temperature or humidity: Home Assistant sends the state of the
+    linked entities, converted to °C, and sends it again when the device comes back."""
+    domus = {
+        **dev(1, "Soggiorno", domus=True),
+        "links": {
+            "room_temp": "sensor.sala_temp",
+            "humidity": "sensor.sala_umidita",
+            "dew_point": "sensor.sala_rugiada",
+            "temp1": "sensor.pavimento",
+        },
+    }
+    s1 = FakeSlave(1)
+    # the sources exist before the setup: they are sent right away
+    hass.states.async_set("sensor.sala_temp", "21.5", {"unit_of_measurement": "°C"})
+    hass.states.async_set("sensor.sala_umidita", "48", {"unit_of_measurement": "%"})
+    entry, fake, patcher = await _setup(hass, [domus], [s1])
+    try:
+        await hass.async_block_till_done()
+        assert s1.domus_value(0) == 21.5 and s1.domus[2] == 48
+        assert hass.states.get("number.soggiorno_room_temperature").state == "21.5"
+        assert hass.states.get("climate.soggiorno_room_thermostat").attributes["current_humidity"] == 48
+
+        # a change is sent; °F is converted
+        await _set_source(hass, "sensor.sala_temp", 72.5, "°F")
+        assert abs(s1.domus_value(0) - 22.5) < 0.01
+        # an unlinked value stays 0 and the source that is not ready is not sent
+        assert s1.domus_value(3) == 0 and s1.domus_value(10) == 0
+        await _set_source(hass, "sensor.pavimento", -3.25, "°C")
+        assert s1.domus_value(8) == -3.25
+
+        # unusable states are ignored: the device keeps the last value
+        await _set_source(hass, "sensor.sala_temp", "unavailable")
+        await _set_source(hass, "sensor.sala_umidita", "not a number")
+        await _set_source(hass, "sensor.sala_umidita", 130)  # out of range
+        assert abs(s1.domus_value(0) - 22.5) < 0.01 and s1.domus[2] == 48
+        await _set_source(hass, "sensor.sala_umidita", 50, "%")  # valid again: sent
+        assert s1.domus[2] == 50
+
+        # the device loses its values (reboot) and comes back: they are sent again
+        s1.domus[:] = bytes(16)
+        fake.slaves.clear()
+        await entry.runtime_data.coordinator.async_refresh()
+        await entry.runtime_data.coordinator.async_refresh()
+        assert not entry.runtime_data.coordinator.data[1].available
+        fake.slaves[1] = s1
+        await _set_source(hass, "sensor.sala_temp", 20.0, "°C")  # not sent while offline
+        await entry.runtime_data.coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert entry.runtime_data.coordinator.data[1].available
+        assert s1.domus_value(0) == 20.0 and s1.domus[2] == 50
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_domus_links_step_saves_and_keeps_links(hass: HomeAssistant):
+    entry, _, patcher = await _setup(hass, [dev(1, "Soggiorno", domus=True)], [FakeSlave(1)])
+    try:
+        result = await _options(hass, entry, "edit_device", {"address": "1"})
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"name": "Soggiorno", "model": "FREENET MK3", "domus": True}
+        )
+        assert result["step_id"] == "domus_links"
+        assert set(result["data_schema"].schema) and {
+            str(k) for k in result["data_schema"].schema
+        } == {"room_temp", "humidity", "dew_point", "temp1", "temp2"}
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"room_temp": "sensor.sala_temp"}
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+        assert entry.options[CONF_DEVICES][0]["links"] == {"room_temp": "sensor.sala_temp"}
+
+        # editing the name keeps the links
+        result = await _options(hass, entry, "edit_device", {"address": "1"})
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"name": "Salotto", "model": "FREENET MK3", "domus": True}
+        )
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"room_temp": "sensor.sala_temp"}
+        )
+        await hass.async_block_till_done()
+        assert entry.options[CONF_DEVICES][0]["links"] == {"room_temp": "sensor.sala_temp"}
+
+        # switching Domus off drops them
+        result = await _options(hass, entry, "edit_device", {"address": "1"})
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {"name": "Salotto", "model": "FREENET MK3", "domus": False}
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+        assert "links" not in entry.options[CONF_DEVICES][0]
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()

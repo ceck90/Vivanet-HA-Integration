@@ -122,6 +122,17 @@
           "domus": "Has Domus (room temperature / humidity / set point)",
           "ca20_mode": "Connected to a CA20/21 matrix (enables its inputs as sources)"
         }
+      },
+      "domus_links": {
+        "title": "Values for the Domus \"{name}\"",
+        "description": "The Domus at address {address} does not measure these values itself: Home Assistant sends them. Pick the entity that provides each value, or leave it empty to send nothing. A value is sent when the entity changes, every 5 minutes and when the device comes back online. Temperatures are converted to °C. Until a value is sent, the device reports 0.",
+        "data": {
+          "room_temp": "Room temperature",
+          "humidity": "Room humidity",
+          "dew_point": "Dew point",
+          "temp1": "Spare temperature 1",
+          "temp2": "Spare temperature 2"
+        }
       }
     },
     "error": {
@@ -145,6 +156,21 @@
       },
       "fm_frequency": {
         "name": "FM frequency"
+      },
+      "room_temperature": {
+        "name": "Room temperature"
+      },
+      "room_humidity": {
+        "name": "Room humidity"
+      },
+      "dew_point": {
+        "name": "Dew point"
+      },
+      "spare_temp_1": {
+        "name": "Spare temperature 1"
+      },
+      "spare_temp_2": {
+        "name": "Spare temperature 2"
       }
     },
     "button": {
@@ -188,21 +214,6 @@
       },
       "track": {
         "name": "Track"
-      },
-      "room_temperature": {
-        "name": "Room temperature"
-      },
-      "room_humidity": {
-        "name": "Room humidity"
-      },
-      "dew_point": {
-        "name": "Dew point"
-      },
-      "spare_temp_1": {
-        "name": "Spare temperature 1"
-      },
-      "spare_temp_2": {
-        "name": "Spare temperature 2"
       },
       "bus_status": {
         "name": "Bus status",

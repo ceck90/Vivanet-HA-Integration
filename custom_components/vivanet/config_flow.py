@@ -26,6 +26,7 @@ from .const import (
     CONF_DEVICES,
     CONF_DOMUS,
     CONF_IGNORED,
+    CONF_LINKS,
     CONF_MODEL,
     CONF_NAME,
     CONF_POLL_INTERVAL,
@@ -44,6 +45,7 @@ from .const import (
     DEFAULT_SERVER_ADDRESS,
     DEFAULT_TIMEOUT_MS,
     DOMAIN,
+    DOMUS_LINK_FIELDS,
     MAX_DEVICES_PER_BUS,
     MODEL_FREENET,
     MODELS,
@@ -292,6 +294,7 @@ class VivaNetOptionsFlow(OptionsFlow):
 
     def _store_device(self, address: int, name: str, user_input: dict[str, Any]) -> None:
         devices: list[dict[str, Any]] = self.options[CONF_DEVICES]
+        previous = next((d for d in devices if d[CONF_ADDRESS] == address), {})
         entry = {
             CONF_ADDRESS: address,
             CONF_NAME: name,
@@ -299,9 +302,51 @@ class VivaNetOptionsFlow(OptionsFlow):
             CONF_DOMUS: user_input.get(CONF_DOMUS, False),
             CONF_CA20: user_input.get(CONF_CA20, False),
         }
+        # links to other entities only make sense with a Domus; keep them across edits
+        if entry[CONF_DOMUS] and previous.get(CONF_LINKS):
+            entry[CONF_LINKS] = previous[CONF_LINKS]
         devices[:] = [d for d in devices if d[CONF_ADDRESS] != address] + [entry]
         devices.sort(key=lambda d: d[CONF_ADDRESS])
         self._unignore({address})
+        self._edit_address = address
+
+    async def _async_saved(self, address: int) -> ConfigFlowResult:
+        """After saving a device: a Domus gets the step that links its values to entities."""
+        device = next(d for d in self.options[CONF_DEVICES] if d[CONF_ADDRESS] == address)
+        if device.get(CONF_DOMUS):
+            return await self.async_step_domus_links()
+        return self._save()
+
+    async def async_step_domus_links(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Link the Domus values the device cannot measure to entities of Home Assistant."""
+        devices: list[dict[str, Any]] = self.options[CONF_DEVICES]
+        address = self._edit_address
+        device = next((d for d in devices if d[CONF_ADDRESS] == address), None)
+        if device is None:
+            return self._save()
+        if user_input is not None:
+            links = {f: user_input[f] for f in DOMUS_LINK_FIELDS if user_input.get(f)}
+            if links:
+                device[CONF_LINKS] = links
+            else:
+                device.pop(CONF_LINKS, None)
+            return self._save()
+        current = device.get(CONF_LINKS, {})
+        entity_selector = selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=["sensor", "input_number", "number"])
+        )
+        return self.async_show_form(
+            step_id="domus_links",
+            description_placeholders={"address": str(address), "name": device[CONF_NAME]},
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(f, description={"suggested_value": current.get(f)}): entity_selector
+                    for f in DOMUS_LINK_FIELDS
+                }
+            ),
+        )
 
     @staticmethod
     def _device_fields(defaults: dict[str, Any] | None = None) -> dict[Any, Any]:
@@ -329,7 +374,7 @@ class VivaNetOptionsFlow(OptionsFlow):
             name, errors = self._validate_device(address, user_input[CONF_NAME], is_new=True)
             if not errors:
                 self._store_device(address, name, user_input)
-                return self._save()
+                return await self._async_saved(address)
         suggested = user_input or {}
         return self.async_show_form(
             step_id="add_device",
@@ -388,7 +433,7 @@ class VivaNetOptionsFlow(OptionsFlow):
             name, errors = self._validate_device(address, user_input[CONF_NAME], is_new=False)
             if not errors:
                 self._store_device(address, name, user_input)
-                return self._save()
+                return await self._async_saved(address)
         return self.async_show_form(
             step_id="edit_device_details",
             errors=errors,

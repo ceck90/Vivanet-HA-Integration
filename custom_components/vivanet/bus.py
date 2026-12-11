@@ -228,15 +228,19 @@ class VivaNetBus:
         except p.ProtocolError as err:
             raise VivaNetError(str(err)) from err
 
-    async def domus_set_setpoint(self, address: int, celsius: float) -> p.DomusStatus:
+    async def domus_write(self, address: int, **values: float) -> p.DomusStatus:
+        """Write Domus fields (see :data:`protocol.DOMUS_WRITABLE`); returns the new status."""
         reply = await self.request(
-            address, p.CMD_DOMUS, p.build_domus_write_payload(setpoint=celsius)
+            address, p.CMD_DOMUS, p.build_domus_write_payload(**values)  # type: ignore[arg-type]
         )
         assert reply is not None
         try:
             return p.decode_domus(reply.payload)
         except p.ProtocolError as err:
             raise VivaNetError(str(err)) from err
+
+    async def domus_set_setpoint(self, address: int, celsius: float) -> p.DomusStatus:
+        return await self.domus_write(address, setpoint=celsius)
 
     async def send_message(self, address: int, priority: int, text: str) -> None:
         """General purpose string (no reply)."""

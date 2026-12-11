@@ -20,6 +20,9 @@ class FakeSlave:
         self.mid = 10
         self.source = 1
         self.fm_raw = 125  # 100.0 MHz
+        #: the 16 data bytes of the Domus command; the device measures nothing itself, so
+        #: everything is 0 until the master writes it (only the set point has a default)
+        self.domus = bytearray(16)
         self.setpoint = 21.5
         self.station = "RADIO X "
         self.album = "ALBUM".ljust(13)
@@ -75,27 +78,32 @@ class FakeSlave:
         if cmd == p.CMD_MEDIA_CONTROL:
             return cmd, bytes([0x80 | b if b else 0 for b in pl[2:6]])
         if cmd == p.CMD_DOMUS:
-            if pl[0] & 0x20 and pl[0] & 0x40:
-                raw = (pl[2 + 5] << 8) | pl[2 + 6]
-                self.setpoint = (raw - 0x10000 if raw & 0x8000 else raw) / 100
+            flags = pl[0:2]
+            data = pl[2:18]
+            for i in range(16):
+                if flags[i // 8] & (1 << (i % 8)):
+                    self.domus[i] = data[i]
             return cmd, self.domus_payload()
         return None
 
-    def domus_payload(self) -> bytes:
-        def c(v: float) -> bytes:
-            raw = round(v * 100) & 0xFFFF
-            return bytes([raw >> 8, raw & 0xFF])
+    @property
+    def setpoint(self) -> float:
+        raw = (self.domus[5] << 8) | self.domus[6]
+        return (raw - 0x10000 if raw & 0x8000 else raw) / 100
 
-        return (
-            c(-2.5)
-            + bytes([55])
-            + c(8.25)
-            + c(self.setpoint)
-            + bytes([1])
-            + c(19.0)
-            + c(20.0)
-            + bytes([1, 0, 0, 1])
-        )
+    @setpoint.setter
+    def setpoint(self, value: float) -> None:
+        raw = round(value * 100) & 0xFFFF
+        self.domus[5], self.domus[6] = raw >> 8, raw & 0xFF
+
+    def domus_value(self, offset: int, size: int = 2) -> float:
+        if size == 1:
+            return self.domus[offset]
+        raw = (self.domus[offset] << 8) | self.domus[offset + 1]
+        return (raw - 0x10000 if raw & 0x8000 else raw) / 100
+
+    def domus_payload(self) -> bytes:
+        return bytes(self.domus)
 
 
 class FakeBus(Transport):

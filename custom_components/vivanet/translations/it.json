@@ -122,6 +122,17 @@
           "domus": "Ha il Domus (temperatura / umidità / setpoint ambiente)",
           "ca20_mode": "Collegato a una matrice CA20/21 (abilita gli ingressi come sorgenti)"
         }
+      },
+      "domus_links": {
+        "title": "Valori per il Domus \"{name}\"",
+        "description": "Il Domus all'indirizzo {address} non misura questi valori da solo: li invia Home Assistant. Scegli l'entità che fornisce ciascun valore, oppure lascia vuoto per non inviarlo. Il valore viene inviato quando l'entità cambia, ogni 5 minuti e quando il dispositivo torna online. Le temperature sono convertite in °C. Finché un valore non viene inviato, il dispositivo riporta 0.",
+        "data": {
+          "room_temp": "Temperatura ambiente",
+          "humidity": "Umidità ambiente",
+          "dew_point": "Punto di rugiada",
+          "temp1": "Temperatura ausiliaria 1",
+          "temp2": "Temperatura ausiliaria 2"
+        }
       }
     },
     "error": {
@@ -145,6 +156,21 @@
       },
       "fm_frequency": {
         "name": "Frequenza FM"
+      },
+      "room_temperature": {
+        "name": "Temperatura ambiente"
+      },
+      "room_humidity": {
+        "name": "Umidità ambiente"
+      },
+      "dew_point": {
+        "name": "Punto di rugiada"
+      },
+      "spare_temp_1": {
+        "name": "Temperatura ausiliaria 1"
+      },
+      "spare_temp_2": {
+        "name": "Temperatura ausiliaria 2"
       }
     },
     "button": {
@@ -188,21 +214,6 @@
       },
       "track": {
         "name": "Brano"
-      },
-      "room_temperature": {
-        "name": "Temperatura ambiente"
-      },
-      "room_humidity": {
-        "name": "Umidità ambiente"
-      },
-      "dew_point": {
-        "name": "Punto di rugiada"
-      },
-      "spare_temp_1": {
-        "name": "Temperatura ausiliaria 1"
-      },
-      "spare_temp_2": {
-        "name": "Temperatura ausiliaria 2"
       },
       "bus_status": {
         "name": "Stato bus",
