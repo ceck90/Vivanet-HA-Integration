@@ -72,7 +72,7 @@
           "address": "Indirizzo sul bus (1-127)",
           "name": "Nome",
           "model": "Modello",
-          "domus": "Ha il Domus (temperatura / umidità / setpoint ambiente)",
+          "domus": "Ha un room controller (Domus): temperatura / umidità / setpoint",
           "ca20_mode": "Collegato a una matrice CA20/21 (abilita gli ingressi come sorgenti)"
         }
       },
@@ -119,13 +119,13 @@
         "data": {
           "name": "Nome",
           "model": "Modello",
-          "domus": "Ha il Domus (temperatura / umidità / setpoint ambiente)",
+          "domus": "Ha un room controller (Domus): temperatura / umidità / setpoint",
           "ca20_mode": "Collegato a una matrice CA20/21 (abilita gli ingressi come sorgenti)"
         }
       },
       "domus_links": {
-        "title": "Valori per il Domus \"{name}\"",
-        "description": "Il Domus all'indirizzo {address} non misura né comanda nulla da solo: questi valori li invia Home Assistant. Scegli l'entità che fornisce ciascuno, oppure lascia vuoto per non inviarlo. Il valore viene inviato quando l'entità cambia, ogni 5 minuti e quando il dispositivo torna online. Le temperature sono convertite in °C; i campi On/Off seguono gli stati acceso/spento. Finché un valore non viene inviato, il dispositivo riporta 0 (spento).",
+        "title": "Valori del room controller per \"{name}\"",
+        "description": "Il room controller (Domus) all'indirizzo {address} non misura né comanda nulla da solo: questi valori li invia Home Assistant. Scegli l'entità che fornisce ciascuno, oppure lascia vuoto per non inviarlo. Il valore viene inviato quando l'entità cambia, ogni 5 minuti e quando il dispositivo torna online. Le temperature sono convertite in °C; i campi On/Off seguono gli stati acceso/spento. Finché un valore non viene inviato, il dispositivo riporta 0 (spento).",
         "data": {
           "room_temp": "Temperatura ambiente",
           "humidity": "Umidità ambiente",
@@ -314,6 +314,11 @@
     "device_needs_name": {
       "title": "Dai un nome al dispositivo VivaNET all'indirizzo {address}",
       "description": "È stato trovato un dispositivo all'indirizzo {address} sul bus \"{bus}\" e ha ancora il nome predefinito. Apri l'integrazione VivaNET, scegli Configura, poi \"Rinomina o modifica un dispositivo\", e imposta un nome (con modello e opzioni). L'avviso scompare quando il dispositivo ha un nome tuo."
+    }
+  },
+  "device": {
+    "room_controller": {
+      "name": "{name} Room controller"
     }
   }
 }

@@ -89,28 +89,28 @@ async def test_setup_entities_and_controls(hass: HomeAssistant):
         assert hass.states.get("media_player.assente").state == "unavailable"
 
         # Domus values are inputs: 0 until Home Assistant writes them
-        assert hass.states.get("number.soggiorno_room_temperature").state == "0.0"
-        assert hass.states.get("number.soggiorno_room_humidity").state == "0"
-        assert hass.states.get("climate.soggiorno_room_thermostat").attributes["temperature"] == 21.5
-        assert hass.states.get("number.cucina_room_temperature") is None  # no Domus
+        assert hass.states.get("number.soggiorno_room_controller_room_temperature").state == "0.0"
+        assert hass.states.get("number.soggiorno_room_controller_room_humidity").state == "0"
+        assert hass.states.get("climate.soggiorno_room_controller_room_thermostat").attributes["temperature"] == 21.5
+        assert hass.states.get("number.cucina_room_controller_room_temperature") is None  # no Domus
 
         call = hass.services.async_call
         await call(
             "number",
             "set_value",
-            {"entity_id": "number.soggiorno_room_temperature", "value": 22.5},
+            {"entity_id": "number.soggiorno_room_controller_room_temperature", "value": 22.5},
             blocking=True,
         )
         await call(
             "number",
             "set_value",
-            {"entity_id": "number.soggiorno_room_humidity", "value": 55},
+            {"entity_id": "number.soggiorno_room_controller_room_humidity", "value": 55},
             blocking=True,
         )
         assert s1.domus_value(0) == 22.5 and s1.domus[2] == 55
-        assert hass.states.get("number.soggiorno_room_temperature").state == "22.5"
-        assert hass.states.get("number.soggiorno_room_humidity").state == "55"
-        assert hass.states.get("climate.soggiorno_room_thermostat").attributes["current_temperature"] == 22.5
+        assert hass.states.get("number.soggiorno_room_controller_room_temperature").state == "22.5"
+        assert hass.states.get("number.soggiorno_room_controller_room_humidity").state == "55"
+        assert hass.states.get("climate.soggiorno_room_controller_room_thermostat").attributes["current_temperature"] == 22.5
 
         await call("media_player", "turn_on", {"entity_id": "media_player.soggiorno"}, blocking=True)
         assert s1.power and not s2.power
@@ -156,7 +156,7 @@ async def test_setup_entities_and_controls(hass: HomeAssistant):
         await call(
             "climate",
             "set_temperature",
-            {"entity_id": "climate.soggiorno_room_thermostat", "temperature": 19.5},
+            {"entity_id": "climate.soggiorno_room_controller_room_thermostat", "temperature": 19.5},
             blocking=True,
         )
         assert s1.setpoint == 19.5
@@ -574,7 +574,7 @@ async def test_edit_device_renames_and_keeps_name_unique(hass: HomeAssistant):
         await hass.async_block_till_done()
         # Home Assistant keeps the entity_id and shows the new name
         assert hass.states.get("media_player.cucina").attributes["friendly_name"] == "Cucina grande"
-        assert hass.states.get("number.cucina_grande_room_temperature") is not None
+        assert hass.states.get("number.cucina_grande_room_controller_room_temperature") is not None
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()
@@ -630,8 +630,8 @@ async def test_domus_values_follow_linked_entities(hass: HomeAssistant):
     try:
         await hass.async_block_till_done()
         assert s1.domus_value(0) == 21.5 and s1.domus[2] == 48
-        assert hass.states.get("number.soggiorno_room_temperature").state == "21.5"
-        assert hass.states.get("climate.soggiorno_room_thermostat").attributes["current_humidity"] == 48
+        assert hass.states.get("number.soggiorno_room_controller_room_temperature").state == "21.5"
+        assert hass.states.get("climate.soggiorno_room_controller_room_thermostat").attributes["current_humidity"] == 48
 
         # a change is sent; °F is converted
         await _set_source(hass, "sensor.sala_temp", 72.5, "°F")
@@ -721,15 +721,15 @@ async def test_domus_heating_and_outputs_are_switches(hass: HomeAssistant):
     s1 = FakeSlave(1)
     entry, _, patcher = await _setup(hass, [dev(1, "Soggiorno", domus=True)], [s1])
     try:
-        assert hass.states.get("switch.soggiorno_heating").state == "off"
+        assert hass.states.get("switch.soggiorno_room_controller_heating").state == "off"
         # the spare outputs exist but are disabled by default
-        assert hass.states.get("switch.soggiorno_spare_output_1") is None
+        assert hass.states.get("switch.soggiorno_room_controller_spare_output_1") is None
         call = hass.services.async_call
-        await call("switch", "turn_on", {"entity_id": "switch.soggiorno_heating"}, blocking=True)
+        await call("switch", "turn_on", {"entity_id": "switch.soggiorno_room_controller_heating"}, blocking=True)
         assert s1.domus[7] == 1
-        assert hass.states.get("switch.soggiorno_heating").state == "on"
-        assert hass.states.get("climate.soggiorno_room_thermostat").attributes["hvac_action"] == "heating"
-        await call("switch", "turn_off", {"entity_id": "switch.soggiorno_heating"}, blocking=True)
+        assert hass.states.get("switch.soggiorno_room_controller_heating").state == "on"
+        assert hass.states.get("climate.soggiorno_room_controller_room_thermostat").attributes["hvac_action"] == "heating"
+        await call("switch", "turn_off", {"entity_id": "switch.soggiorno_room_controller_heating"}, blocking=True)
         assert s1.domus[7] == 0
         # no Domus: no switches
     finally:
@@ -759,6 +759,28 @@ async def test_domus_switches_follow_linked_entities(hass: HomeAssistant):
         hass.states.async_set("binary_sensor.caldaia", "unknown")
         await hass.async_block_till_done()
         assert s1.domus[12] == 1 and s1.domus[7] == 0
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_room_controller_is_a_separate_sub_device(hass: HomeAssistant):
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+    entry, _, patcher = await _setup(
+        hass, [dev(1, "Soggiorno", domus=True), dev(2, "Cucina")], [FakeSlave(1), FakeSlave(2)]
+    )
+    try:
+        devices, entities = dr.async_get(hass), er.async_get(hass)
+        node = devices.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_1")})
+        room = devices.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_1_room")})
+        assert room is not None and room.name == "Soggiorno Room controller"
+        assert room.via_device_id == node.id
+        # only the nodes with a Domus get the sub-device
+        assert devices.async_get_device(identifiers={(DOMAIN, f"{entry.entry_id}_2_room")}) is None
+        by_device = lambda d: {e.entity_id.split(".")[0] for e in er.async_entries_for_device(entities, d.id)}
+        assert {"climate", "number", "switch"} <= by_device(room)
+        assert "climate" not in by_device(node) and "media_player" in by_device(node)
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()

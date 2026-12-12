@@ -34,6 +34,7 @@ from .const import (
 )
 from .coordinator import VivaNetCoordinator
 from .domus_links import async_setup_domus_links
+from .entity import node_device_info
 from .issues import async_delete_name_issues, async_sync_name_issues
 from .transport import SerialTransport, TcpTransport, Transport
 from .weather import async_setup_weather_push
@@ -102,6 +103,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: VivaNetConfigEntry) -> b
         manufacturer="Vivaldi",
         model="VivaNET bus",
     )
+
+    for device in devices:
+        dr.async_get(hass).async_get_or_create(
+            config_entry_id=entry.entry_id, **node_device_info(entry.entry_id, device)
+        )
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     async_sync_name_issues(hass, entry.entry_id, entry.title, devices)

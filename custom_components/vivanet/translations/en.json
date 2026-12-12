@@ -72,7 +72,7 @@
           "address": "Bus address (1-127)",
           "name": "Name",
           "model": "Model",
-          "domus": "Has Domus (room temperature / humidity / set point)",
+          "domus": "Has a room controller (Domus): temperature / humidity / set point",
           "ca20_mode": "Connected to a CA20/21 matrix (enables its inputs as sources)"
         }
       },
@@ -119,13 +119,13 @@
         "data": {
           "name": "Name",
           "model": "Model",
-          "domus": "Has Domus (room temperature / humidity / set point)",
+          "domus": "Has a room controller (Domus): temperature / humidity / set point",
           "ca20_mode": "Connected to a CA20/21 matrix (enables its inputs as sources)"
         }
       },
       "domus_links": {
-        "title": "Values for the Domus \"{name}\"",
-        "description": "The Domus at address {address} does not measure or switch anything itself: Home Assistant sends these values. Pick the entity that provides each one, or leave it empty to send nothing. A value is sent when the entity changes, every 5 minutes and when the device comes back online. Temperatures are converted to °C; On/Off fields follow on/off states. Until a value is sent, the device reports 0 (off).",
+        "title": "Room controller values for \"{name}\"",
+        "description": "The room controller (Domus) at address {address} does not measure or switch anything itself: Home Assistant sends these values. Pick the entity that provides each one, or leave it empty to send nothing. A value is sent when the entity changes, every 5 minutes and when the device comes back online. Temperatures are converted to °C; On/Off fields follow on/off states. Until a value is sent, the device reports 0 (off).",
         "data": {
           "room_temp": "Room temperature",
           "humidity": "Room humidity",
@@ -314,6 +314,11 @@
     "device_needs_name": {
       "title": "Give a name to the VivaNET device at address {address}",
       "description": "A device was found at address {address} on the bus \"{bus}\" and still has its default name. Open the VivaNET integration, choose Configure, then \"Rename or edit a device\", and set a name (and its model and options). This notice disappears once it has a name of your own."
+    }
+  },
+  "device": {
+    "room_controller": {
+      "name": "{name} Room controller"
     }
   }
 }

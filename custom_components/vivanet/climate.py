@@ -33,6 +33,8 @@ async def async_setup_entry(
 class VivaNetClimate(VivaNetEntity, ClimateEntity):
     """The bus only reports "heater on/off": the mode cannot be changed from here."""
 
+    _room_controller = True
+
     _attr_translation_key = "room"
     _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE

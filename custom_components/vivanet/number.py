@@ -177,6 +177,8 @@ class VivaNetNumber(VivaNetEntity, NumberEntity):
 class VivaNetDomusNumber(VivaNetEntity, NumberEntity):
     """A Domus value written to the device (and read back from it)."""
 
+    _room_controller = True
+
     entity_description: VivaNetDomusNumberDescription
 
     def __init__(self, coordinator, device, description: VivaNetDomusNumberDescription) -> None:

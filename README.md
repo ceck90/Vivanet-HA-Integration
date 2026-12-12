@@ -59,7 +59,7 @@ Two options, equivalent for the integration:
    - **Scan the bus for devices**: queries a range of addresses (~0.15 s each) and adds the ones
      that answer.
    - **Add a device by address**: bus address, a **name of your own** (required, unique on the bus),
-     model and two options: *Domus* (enables room temperature/humidity/set point) and *CA20/21*
+     model and two options: *Room controller (Domus)* (enables room temperature/humidity/set point) and *CA20/21*
      (enables the matrix inputs as sources). The device does not need to be online: an unreachable
      device is simply shown as unavailable until it answers.
    - **Rename or edit a device**: pick it from the list (devices that still have the default name are
@@ -74,14 +74,18 @@ Two options, equivalent for the integration:
 | Platform | What |
 |---|---|
 | `media_player` | on/off, volume (0-50) and mute, source, play/pause, track ±, title/album/station |
-| `number` | treble, mid, bass (-10...+10 dB), FM frequency; with Domus: room temperature, room humidity, dew point, 2 spare temperatures (**inputs**, see below; the spare ones are disabled by default) |
+| `number` | treble, mid, bass (-10...+10 dB), FM frequency; with a room controller: room temperature, room humidity, dew point, 2 spare temperatures (**inputs**, see below; the spare ones are disabled by default) |
 | `button` | station ±, album ±, radio presets 1-6 |
 | `sensor` | radio station (RDS/DAB), album, track |
 | `binary_sensor` | contact inputs OC1, OC2, OC3/IL |
-| `switch` | (Domus only) heating status and 4 spare outputs: On/Off values written by Home Assistant (see below; the outputs are disabled by default) |
-| `climate` | (Domus only) current temperature and humidity (the values written to the Domus, see below) and writable set point |
+| `switch` | (room controller only) heating status and 4 spare outputs: On/Off values written by Home Assistant (see below; the outputs are disabled by default) |
+| `climate` | (room controller only) current temperature and humidity (the values written to the Domus, see below) and writable set point |
 
-### Domus: values written by Home Assistant
+### Room controller (Domus): values written by Home Assistant
+
+The room controller entities (thermostat, values, heating and outputs) are grouped in their own
+sub-device, **"NAME Room controller"**, below the node device; the node device keeps the rest
+(tone, FM, inputs, status).
 
 A Domus does not measure or switch anything on its own: the room temperature, the humidity, the dew
 point, the two spare temperatures, the heating status and the four spare outputs are values that
@@ -91,8 +95,8 @@ something writes them, the device reports 0 (off).
 
 You can write them in two ways:
 
-- **Link them to other entities.** After saving a device with *Domus* enabled, the options flow shows
-  *Values for the Domus*: pick, for each value, the entity that provides it (a `sensor`, `number` or
+- **Link them to other entities.** After saving a device with the room controller enabled, the options flow shows
+  *Room controller values*: pick, for each value, the entity that provides it (a `sensor`, `number` or
   `input_number` for temperatures and humidity, e.g. a room temperature sensor; a `binary_sensor`,
   `input_boolean`, `switch` or `light` for heating status and outputs), or leave it empty. Home Assistant sends the value
   when the entity changes, every 5 minutes and when the device comes back online. Temperatures are

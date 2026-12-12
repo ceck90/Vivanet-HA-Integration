@@ -55,6 +55,7 @@ async def async_setup_entry(
 
 
 class VivaNetDomusSwitch(VivaNetEntity, SwitchEntity):
+    _room_controller = True
     entity_description: VivaNetSwitchDescription
 
     def __init__(self, coordinator, device, description: VivaNetSwitchDescription) -> None:
