@@ -20,6 +20,7 @@ from .const import (
     CONF_CONNECTION,
     CONF_DEVICES,
     CONF_POLL_INTERVAL,
+    CONF_DOMUS,
     CONF_PROTOCOL_VERSION,
     CONF_RETRIES,
     CONF_SERIAL_PORT,
@@ -34,6 +35,7 @@ from .const import (
 )
 from .coordinator import VivaNetCoordinator
 from .domus_links import async_setup_domus_links
+from .const import supports_v3_features
 from .entity import node_device_info
 from .issues import async_delete_name_issues, async_sync_name_issues
 from .transport import SerialTransport, TcpTransport, Transport
@@ -84,7 +86,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: VivaNetConfigEntry) -> b
         # bus status entities report the problem until the link comes up.
         _LOGGER.warning("Bus %s is not reachable yet: %s", entry.title, err)
 
-    devices = list(options.get(CONF_DEVICES, []))
+    v3 = supports_v3_features(entry.data[CONF_PROTOCOL_VERSION])
+    devices = [
+        d if v3 or not d.get(CONF_DOMUS) else {**d, CONF_DOMUS: False}
+        for d in options.get(CONF_DEVICES, [])
+    ]
     coordinator = VivaNetCoordinator(
         hass, entry, bus, devices, options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)
     )
@@ -114,7 +120,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: VivaNetConfigEntry) -> b
 
     entry.async_on_unload(async_setup_domus_links(hass, coordinator))
 
-    if weather_entity := options.get(CONF_WEATHER_ENTITY):
+    if v3 and (weather_entity := options.get(CONF_WEATHER_ENTITY)):
         entry.async_on_unload(async_setup_weather_push(hass, bus, weather_entity))
 
     entry.async_on_unload(entry.add_update_listener(_async_reload))

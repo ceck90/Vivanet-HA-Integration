@@ -130,6 +130,11 @@ While the link is down, Home Assistant retries with a growing delay (the polling
 to 60 s) instead of hammering the port or the gateway. Status changes are written to the log
 (`custom_components.vivanet`).
 
+> **Protocol V3 only.** The room controller (Domus), text messages (`vivanet.send_message`), the
+> weather broadcast and fast config exist only in protocol V3 (FREENET MK3 / FREESource MK3). On a V1/V2 bus
+> the options flow hides the room controller and weather options, no room controller entities are
+> created and `send_message` returns an error.
+
 Service `vivanet.send_message` (on a `media_player`): shows a text (max 40 characters) on the display;
 priority 0 = standby only, 1 = pop-up, 2 = priority pop-up.
 

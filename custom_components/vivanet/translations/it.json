@@ -72,7 +72,7 @@
           "address": "Indirizzo sul bus (1-127)",
           "name": "Nome",
           "model": "Modello",
-          "domus": "Ha un room controller (Domus): temperatura / umidità / setpoint",
+          "domus": "Ha un room controller (Domus): temperatura / umidità / setpoint (solo protocollo V3)",
           "ca20_mode": "Collegato a una matrice CA20/21 (abilita gli ingressi come sorgenti)"
         }
       },
@@ -100,7 +100,7 @@
           "poll_interval": "Secondi tra un ciclo di polling e il successivo",
           "timeout_ms": "Timeout di risposta (ms)",
           "retries": "Tentativi aggiuntivi per richiesta",
-          "weather_entity": "Entità meteo da inviare ai dispositivi",
+          "weather_entity": "Entità meteo da inviare ai dispositivi (solo protocollo V3)",
           "auto_discovery": "Scoperta automatica dei dispositivi"
         },
         "data_description": {
@@ -119,7 +119,7 @@
         "data": {
           "name": "Nome",
           "model": "Modello",
-          "domus": "Ha un room controller (Domus): temperatura / umidità / setpoint",
+          "domus": "Ha un room controller (Domus): temperatura / umidità / setpoint (solo protocollo V3)",
           "ca20_mode": "Collegato a una matrice CA20/21 (abilita gli ingressi come sorgenti)"
         }
       },
@@ -297,7 +297,7 @@
   "services": {
     "send_message": {
       "name": "Invia messaggio",
-      "description": "Mostra un testo sul display del dispositivo.",
+      "description": "Mostra un testo sul display del dispositivo. Solo protocollo V3.",
       "fields": {
         "message": {
           "name": "Messaggio",
@@ -319,6 +319,11 @@
   "device": {
     "room_controller": {
       "name": "{name} Room controller"
+    }
+  },
+  "exceptions": {
+    "protocol_v3_required": {
+      "message": "I messaggi di testo richiedono il protocollo V3 (FREENET MK3 / FREESource MK3); questo bus usa V1 o V2."
     }
   }
 }

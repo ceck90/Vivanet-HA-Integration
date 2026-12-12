@@ -51,6 +51,7 @@ from .const import (
     MODEL_FREENET,
     MODELS,
     has_default_name,
+    supports_v3_features,
     new_device_entry,
 )
 
@@ -300,7 +301,7 @@ class VivaNetOptionsFlow(OptionsFlow):
             CONF_ADDRESS: address,
             CONF_NAME: name,
             CONF_MODEL: user_input[CONF_MODEL],
-            CONF_DOMUS: user_input.get(CONF_DOMUS, False),
+            CONF_DOMUS: self._v3 and user_input.get(CONF_DOMUS, False),
             CONF_CA20: user_input.get(CONF_CA20, False),
         }
         # links to other entities only make sense with a Domus; keep them across edits
@@ -357,9 +358,11 @@ class VivaNetOptionsFlow(OptionsFlow):
         )
 
     @staticmethod
-    def _device_fields(defaults: dict[str, Any] | None = None) -> dict[Any, Any]:
+    def _device_fields(
+        defaults: dict[str, Any] | None = None, v3: bool = True
+    ) -> dict[Any, Any]:
         d = defaults or {}
-        return {
+        fields = {
             vol.Required(CONF_NAME, description={"suggested_value": d.get(CONF_NAME)}): str,
             vol.Required(CONF_MODEL, default=d.get(CONF_MODEL, MODEL_FREENET)): (
                 selector.SelectSelector(
@@ -371,6 +374,13 @@ class VivaNetOptionsFlow(OptionsFlow):
             vol.Optional(CONF_DOMUS, default=d.get(CONF_DOMUS, False)): bool,
             vol.Optional(CONF_CA20, default=d.get(CONF_CA20, False)): bool,
         }
+        if not v3:  # the room controller (Domus) is a protocol V3 feature
+            fields = {k: v for k, v in fields.items() if str(k) != CONF_DOMUS}
+        return fields
+
+    @property
+    def _v3(self) -> bool:
+        return supports_v3_features(self.config_entry.data[CONF_PROTOCOL_VERSION])
 
     async def async_step_add_device(
         self, user_input: dict[str, Any] | None = None
@@ -392,7 +402,7 @@ class VivaNetOptionsFlow(OptionsFlow):
                     vol.Required(
                         CONF_ADDRESS, description={"suggested_value": suggested.get(CONF_ADDRESS)}
                     ): _addr_selector(),
-                    **self._device_fields(suggested),
+                    **self._device_fields(suggested, self._v3),
                 }
             ),
         )
@@ -446,7 +456,7 @@ class VivaNetOptionsFlow(OptionsFlow):
             step_id="edit_device_details",
             errors=errors,
             description_placeholders={"address": str(address)},
-            data_schema=vol.Schema(self._device_fields(user_input or current)),
+            data_schema=vol.Schema(self._device_fields(user_input or current, self._v3)),
         )
 
     # -- scan ------------------------------------------------------------------------
@@ -557,7 +567,7 @@ class VivaNetOptionsFlow(OptionsFlow):
             for key in (CONF_POLL_INTERVAL, CONF_TIMEOUT_MS, CONF_RETRIES):
                 self.options[key] = int(user_input[key])
             self.options[CONF_AUTO_DISCOVERY] = bool(user_input[CONF_AUTO_DISCOVERY])
-            if user_input.get(CONF_WEATHER_ENTITY):
+            if self._v3 and user_input.get(CONF_WEATHER_ENTITY):
                 self.options[CONF_WEATHER_ENTITY] = user_input[CONF_WEATHER_ENTITY]
             else:
                 self.options.pop(CONF_WEATHER_ENTITY, None)
@@ -581,4 +591,6 @@ class VivaNetOptionsFlow(OptionsFlow):
                 description={"suggested_value": current.get(CONF_WEATHER_ENTITY)},
             ): selector.EntitySelector(selector.EntitySelectorConfig(domain="weather")),
         }
+        if not self._v3:  # weather broadcast (0x11) is protocol V3 only
+            schema.pop(next(k for k in schema if str(k) == CONF_WEATHER_ENTITY))
         return self.async_show_form(step_id="settings", data_schema=vol.Schema(schema))

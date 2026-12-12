@@ -10,13 +10,14 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from . import protocol as p
 from .bus import BusConnectionError, BusTimeout, VivaNetBus, VivaNetError
 from .const import (
+    supports_v3_features,
     BUS_STATUS_DEGRADED,
     BUS_STATUS_NO_RESPONSE,
     BUS_STATUS_OFFLINE,
@@ -323,6 +324,10 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
         await self.async_set_domus(address, setpoint=celsius)
 
     async def async_send_message(self, address: int, priority: int, text: str) -> None:
+        if not supports_v3_features(self.bus.version):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="protocol_v3_required"
+            )
         try:
             await self.bus.send_message(address, priority, text)
         except VivaNetError as err:

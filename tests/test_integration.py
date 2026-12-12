@@ -52,13 +52,13 @@ def _enable(enable_custom_integrations):
     yield
 
 
-async def _setup(hass: HomeAssistant, devices, slaves, offline=False):
-    fake = FakeBus(3, slaves)
+async def _setup(hass: HomeAssistant, devices, slaves, offline=False, version=3):
+    fake = FakeBus(version, slaves)
     fake.error_cls = HaTransportError
     fake.offline = offline
     entry = MockConfigEntry(
         domain=DOMAIN,
-        data=DATA,
+        data={**DATA, CONF_PROTOCOL_VERSION: version},
         title="VivaNET",
         unique_id="192.0.2.10:8899",
         options={
@@ -781,6 +781,38 @@ async def test_room_controller_is_a_separate_sub_device(hass: HomeAssistant):
         by_device = lambda d: {e.entity_id.split(".")[0] for e in er.async_entries_for_device(entities, d.id)}
         assert {"climate", "number", "switch"} <= by_device(room)
         assert "climate" not in by_device(node) and "media_player" in by_device(node)
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_v3_only_features_are_filtered_on_older_protocols(hass: HomeAssistant):
+    from homeassistant.exceptions import ServiceValidationError
+
+    s1 = FakeSlave(1)
+    # a stored Domus flag (e.g. a V3 bus changed to V2 by mistake) must not create entities
+    entry, _, patcher = await _setup(hass, [dev(1, "Soggiorno", domus=True)], [s1], version=2)
+    try:
+        assert hass.states.get("media_player.soggiorno") is not None
+        for entity_id in (
+            "climate.soggiorno_room_controller_room_thermostat",
+            "number.soggiorno_room_controller_room_temperature",
+            "switch.soggiorno_room_controller_heating",
+        ):
+            assert hass.states.get(entity_id) is None, entity_id
+        with pytest.raises(ServiceValidationError):
+            await hass.services.async_call(
+                DOMAIN,
+                "send_message",
+                {"entity_id": "media_player.soggiorno", "message": "ciao"},
+                blocking=True,
+            )
+
+        # the options flow hides the room controller and the weather broadcast
+        result = await _options(hass, entry, "edit_device", {"address": "1"})
+        assert "domus" not in {str(k) for k in result["data_schema"].schema}
+        result = await _options(hass, entry, "settings")
+        assert "weather_entity" not in {str(k) for k in result["data_schema"].schema}
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()

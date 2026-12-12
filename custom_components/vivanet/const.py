@@ -11,6 +11,15 @@ CONNECTION_TCP = "tcp"
 CONF_CONNECTION = "connection"
 CONF_SERIAL_PORT = "serial_port"
 CONF_PROTOCOL_VERSION = "protocol_version"
+
+#: Domus (0x05), general purpose string (0x06), weather (0x11) and fast config (0x12)
+#: exist only in protocol V3 (document sections 11-15).
+MIN_VERSION_V3_FEATURES = 3
+
+
+def supports_v3_features(version: int) -> bool:
+    return int(version) >= MIN_VERSION_V3_FEATURES
+
 CONF_SERVER_ADDRESS = "server_address"
 
 # config entry options
