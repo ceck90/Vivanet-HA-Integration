@@ -46,6 +46,7 @@ from .const import (
     DEFAULT_TIMEOUT_MS,
     DOMAIN,
     DOMUS_LINK_FIELDS,
+    DOMUS_LINK_SWITCH_FIELDS,
     MAX_DEVICES_PER_BUS,
     MODEL_FREENET,
     MODELS,
@@ -334,15 +335,22 @@ class VivaNetOptionsFlow(OptionsFlow):
                 device.pop(CONF_LINKS, None)
             return self._save()
         current = device.get(CONF_LINKS, {})
-        entity_selector = selector.EntitySelector(
+        value_selector = selector.EntitySelector(
             selector.EntitySelectorConfig(domain=["sensor", "input_number", "number"])
+        )
+        switch_selector = selector.EntitySelector(
+            selector.EntitySelectorConfig(
+                domain=["binary_sensor", "input_boolean", "switch", "light"]
+            )
         )
         return self.async_show_form(
             step_id="domus_links",
             description_placeholders={"address": str(address), "name": device[CONF_NAME]},
             data_schema=vol.Schema(
                 {
-                    vol.Optional(f, description={"suggested_value": current.get(f)}): entity_selector
+                    vol.Optional(f, description={"suggested_value": current.get(f)}): (
+                        switch_selector if f in DOMUS_LINK_SWITCH_FIELDS else value_selector
+                    )
                     for f in DOMUS_LINK_FIELDS
                 }
             ),

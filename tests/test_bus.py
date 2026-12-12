@@ -172,3 +172,15 @@ async def test_every_query_carries_the_clock():
     await bus.query(1)
     query = [f for f in transport.sent if f.base_cmd == p.CMD_QUERY][-1]
     assert list(query.payload[2:7]) == [18, 30, 11, 12, 26]
+
+
+@pytest.mark.asyncio
+async def test_domus_write_heating_and_outputs():
+    bus, _, slaves = make()
+    d = await bus.domus_query(1)
+    assert d.heating is False and d.outputs == (False, False, False, False)
+    d = await bus.domus_write(1, heating=True, out2=True, out4=True)
+    assert d.heating is True and d.outputs == (False, True, False, True)
+    d = await bus.domus_write(1, out2=False)  # off is written, the others stay
+    assert d.heating is True and d.outputs == (False, False, False, True)
+    assert slaves[0].domus[7] == 1 and slaves[0].domus[15] == 1

@@ -422,6 +422,11 @@ DOMUS_WRITABLE: dict[str, tuple[int, int, str]] = {
     "setpoint": (5, 2, "temp"),
     "temp1": (8, 2, "temp"),
     "temp2": (10, 2, "temp"),
+    "heating": (7, 1, "onoff"),
+    "out1": (12, 1, "onoff"),
+    "out2": (13, 1, "onoff"),
+    "out3": (14, 1, "onoff"),
+    "out4": (15, 1, "onoff"),
 }
 
 
@@ -433,8 +438,17 @@ def build_domus_write_payload(
     dew_point: float | None = None,
     temp1: float | None = None,
     temp2: float | None = None,
+    heating: bool | None = None,
+    out1: bool | None = None,
+    out2: bool | None = None,
+    out3: bool | None = None,
+    out4: bool | None = None,
 ) -> bytes:
-    """2 write-flag bytes + 16 data bytes; only the given fields are flagged for writing."""
+    """2 write-flag bytes + 16 data bytes; only the given fields are flagged for writing.
+
+    ``heating`` and ``out1``..``out4`` are On/Off (the protocol document calls the first one
+    "read-only" in the text but defines its write flag; the spare outputs are plain On/Off).
+    """
     values = {
         "setpoint": setpoint,
         "room_temp": room_temp,
@@ -442,6 +456,11 @@ def build_domus_write_payload(
         "dew_point": dew_point,
         "temp1": temp1,
         "temp2": temp2,
+        "heating": heating,
+        "out1": out1,
+        "out2": out2,
+        "out3": out3,
+        "out4": out4,
     }
     flags = bytearray(2)
     data = bytearray(16)
@@ -449,7 +468,9 @@ def build_domus_write_payload(
         if value is None:
             continue
         offset, size, kind = DOMUS_WRITABLE[name]
-        if kind == "percent":
+        if kind == "onoff":
+            data[offset] = 1 if value else 0
+        elif kind == "percent":
             if not 0 <= value <= 100:
                 raise ValueError(f"{name} must be 0..100 %")
             data[offset] = round(value)

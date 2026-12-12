@@ -47,6 +47,7 @@ PLATFORMS = [
     Platform.BINARY_SENSOR,
     Platform.CLIMATE,
     Platform.BUTTON,
+    Platform.SWITCH,
 ]
 
 

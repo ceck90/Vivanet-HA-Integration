@@ -56,7 +56,10 @@ UNAVAILABLE_BACKOFF_CYCLES = 6
 WEATHER_PUSH_MINUTES = 5
 DOMUS_PUSH_MINUTES = 5  # linked Domus values are re-sent this often (and when they change)
 #: Domus values that can be linked to another entity (keys of CONF_LINKS)
-DOMUS_LINK_FIELDS = ("room_temp", "humidity", "dew_point", "temp1", "temp2")
+DOMUS_LINK_VALUE_FIELDS = ("room_temp", "humidity", "dew_point", "temp1", "temp2")
+#: ... and the On/Off ones: heating status and the four spare outputs
+DOMUS_LINK_SWITCH_FIELDS = ("heating", "out1", "out2", "out3", "out4")
+DOMUS_LINK_FIELDS = DOMUS_LINK_VALUE_FIELDS + DOMUS_LINK_SWITCH_FIELDS
 #: while the serial port / gateway is unreachable, retry with a growing delay up to this
 LINK_RETRY_MAX_SECONDS = 60
 

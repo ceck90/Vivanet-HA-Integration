@@ -14,23 +14,39 @@ from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfTemperature
+from homeassistant.const import (
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+    UnitOfTemperature,
+)
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
 from homeassistant.util.unit_conversion import TemperatureConverter
 
-from .const import CONF_ADDRESS, CONF_DOMUS, CONF_LINKS, DOMUS_LINK_FIELDS, DOMUS_PUSH_MINUTES
+from .const import (
+    CONF_ADDRESS,
+    CONF_DOMUS,
+    CONF_LINKS,
+    DOMUS_LINK_FIELDS,
+    DOMUS_LINK_SWITCH_FIELDS,
+    DOMUS_PUSH_MINUTES,
+)
 from .coordinator import VivaNetCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
 
-def read_link_value(hass: HomeAssistant, entity_id: str, field: str) -> float | None:
-    """Numeric value of the source entity (°C for temperatures), or None if unusable."""
+def read_link_value(hass: HomeAssistant, entity_id: str, field: str) -> float | bool | None:
+    """Value of the source entity (°C for temperatures, True/False for On/Off fields),
+    or None if the state cannot be used."""
     state = hass.states.get(entity_id)
     if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN, ""):
         return None
+    if field in DOMUS_LINK_SWITCH_FIELDS:
+        return {STATE_ON: True, STATE_OFF: False}.get(state.state)
     try:
         value = float(state.state)
     except ValueError:
@@ -61,7 +77,7 @@ def async_setup_domus_links(
     if not links:
         return lambda: None
 
-    last: dict[tuple[int, str], tuple[float, float]] = {}
+    last: dict[tuple[int, str], tuple[float | bool, float]] = {}
     resend_after = DOMUS_PUSH_MINUTES * 60
 
     async def push(address: int, only: str | None = None, *, force: bool = False) -> None:

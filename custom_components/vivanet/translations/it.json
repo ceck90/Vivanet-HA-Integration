@@ -125,13 +125,18 @@
       },
       "domus_links": {
         "title": "Valori per il Domus \"{name}\"",
-        "description": "Il Domus all'indirizzo {address} non misura questi valori da solo: li invia Home Assistant. Scegli l'entità che fornisce ciascun valore, oppure lascia vuoto per non inviarlo. Il valore viene inviato quando l'entità cambia, ogni 5 minuti e quando il dispositivo torna online. Le temperature sono convertite in °C. Finché un valore non viene inviato, il dispositivo riporta 0.",
+        "description": "Il Domus all'indirizzo {address} non misura né comanda nulla da solo: questi valori li invia Home Assistant. Scegli l'entità che fornisce ciascuno, oppure lascia vuoto per non inviarlo. Il valore viene inviato quando l'entità cambia, ogni 5 minuti e quando il dispositivo torna online. Le temperature sono convertite in °C; i campi On/Off seguono gli stati acceso/spento. Finché un valore non viene inviato, il dispositivo riporta 0 (spento).",
         "data": {
           "room_temp": "Temperatura ambiente",
           "humidity": "Umidità ambiente",
           "dew_point": "Punto di rugiada",
           "temp1": "Temperatura ausiliaria 1",
-          "temp2": "Temperatura ausiliaria 2"
+          "temp2": "Temperatura ausiliaria 2",
+          "heating": "Stato riscaldamento",
+          "out1": "Uscita ausiliaria 1",
+          "out2": "Uscita ausiliaria 2",
+          "out3": "Uscita ausiliaria 3",
+          "out4": "Uscita ausiliaria 4"
         }
       }
     },
@@ -259,6 +264,19 @@
       "input_3": {
         "name": "Ingresso 3"
       },
+      "bus_connection": {
+        "name": "Connessione"
+      },
+      "node_online": {
+        "name": "Online"
+      }
+    },
+    "climate": {
+      "room": {
+        "name": "Termostato ambiente"
+      }
+    },
+    "switch": {
       "heating": {
         "name": "Riscaldamento"
       },
@@ -273,17 +291,6 @@
       },
       "output_4": {
         "name": "Uscita ausiliaria 4"
-      },
-      "bus_connection": {
-        "name": "Connessione"
-      },
-      "node_online": {
-        "name": "Online"
-      }
-    },
-    "climate": {
-      "room": {
-        "name": "Termostato ambiente"
       }
     }
   },

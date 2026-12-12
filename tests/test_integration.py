@@ -674,9 +674,18 @@ async def test_domus_links_step_saves_and_keeps_links(hass: HomeAssistant):
             result["flow_id"], {"name": "Soggiorno", "model": "FREENET MK3", "domus": True}
         )
         assert result["step_id"] == "domus_links"
-        assert set(result["data_schema"].schema) and {
-            str(k) for k in result["data_schema"].schema
-        } == {"room_temp", "humidity", "dew_point", "temp1", "temp2"}
+        assert {str(k) for k in result["data_schema"].schema} == {
+            "room_temp",
+            "humidity",
+            "dew_point",
+            "temp1",
+            "temp2",
+            "heating",
+            "out1",
+            "out2",
+            "out3",
+            "out4",
+        }
         result = await hass.config_entries.options.async_configure(
             result["flow_id"], {"room_temp": "sensor.sala_temp"}
         )
@@ -703,6 +712,53 @@ async def test_domus_links_step_saves_and_keeps_links(hass: HomeAssistant):
         assert result["type"] is FlowResultType.CREATE_ENTRY
         await hass.async_block_till_done()
         assert "links" not in entry.options[CONF_DEVICES][0]
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_domus_heating_and_outputs_are_switches(hass: HomeAssistant):
+    s1 = FakeSlave(1)
+    entry, _, patcher = await _setup(hass, [dev(1, "Soggiorno", domus=True)], [s1])
+    try:
+        assert hass.states.get("switch.soggiorno_heating").state == "off"
+        # the spare outputs exist but are disabled by default
+        assert hass.states.get("switch.soggiorno_spare_output_1") is None
+        call = hass.services.async_call
+        await call("switch", "turn_on", {"entity_id": "switch.soggiorno_heating"}, blocking=True)
+        assert s1.domus[7] == 1
+        assert hass.states.get("switch.soggiorno_heating").state == "on"
+        assert hass.states.get("climate.soggiorno_room_thermostat").attributes["hvac_action"] == "heating"
+        await call("switch", "turn_off", {"entity_id": "switch.soggiorno_heating"}, blocking=True)
+        assert s1.domus[7] == 0
+        # no Domus: no switches
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_domus_switches_follow_linked_entities(hass: HomeAssistant):
+    domus = {
+        **dev(1, "Soggiorno", domus=True),
+        "links": {"heating": "binary_sensor.caldaia", "out1": "input_boolean.luce"},
+    }
+    s1 = FakeSlave(1)
+    hass.states.async_set("binary_sensor.caldaia", "on")
+    entry, _, patcher = await _setup(hass, [domus], [s1])
+    try:
+        await hass.async_block_till_done()
+        assert s1.domus[7] == 1 and s1.domus[12] == 0  # out1 source not ready yet
+        hass.states.async_set("input_boolean.luce", "on")
+        await hass.async_block_till_done()
+        assert s1.domus[12] == 1
+        hass.states.async_set("binary_sensor.caldaia", "off")
+        await hass.async_block_till_done()
+        assert s1.domus[7] == 0
+        # unusable states are ignored: the device keeps the last value
+        hass.states.async_set("input_boolean.luce", "unavailable")
+        hass.states.async_set("binary_sensor.caldaia", "unknown")
+        await hass.async_block_till_done()
+        assert s1.domus[12] == 1 and s1.domus[7] == 0
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()

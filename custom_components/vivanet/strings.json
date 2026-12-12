@@ -125,13 +125,18 @@
       },
       "domus_links": {
         "title": "Values for the Domus \"{name}\"",
-        "description": "The Domus at address {address} does not measure these values itself: Home Assistant sends them. Pick the entity that provides each value, or leave it empty to send nothing. A value is sent when the entity changes, every 5 minutes and when the device comes back online. Temperatures are converted to °C. Until a value is sent, the device reports 0.",
+        "description": "The Domus at address {address} does not measure or switch anything itself: Home Assistant sends these values. Pick the entity that provides each one, or leave it empty to send nothing. A value is sent when the entity changes, every 5 minutes and when the device comes back online. Temperatures are converted to °C; On/Off fields follow on/off states. Until a value is sent, the device reports 0 (off).",
         "data": {
           "room_temp": "Room temperature",
           "humidity": "Room humidity",
           "dew_point": "Dew point",
           "temp1": "Spare temperature 1",
-          "temp2": "Spare temperature 2"
+          "temp2": "Spare temperature 2",
+          "heating": "Heating status",
+          "out1": "Spare output 1",
+          "out2": "Spare output 2",
+          "out3": "Spare output 3",
+          "out4": "Spare output 4"
         }
       }
     },
@@ -259,6 +264,19 @@
       "input_3": {
         "name": "Input 3"
       },
+      "bus_connection": {
+        "name": "Connection"
+      },
+      "node_online": {
+        "name": "Online"
+      }
+    },
+    "climate": {
+      "room": {
+        "name": "Room thermostat"
+      }
+    },
+    "switch": {
       "heating": {
         "name": "Heating"
       },
@@ -273,17 +291,6 @@
       },
       "output_4": {
         "name": "Spare output 4"
-      },
-      "bus_connection": {
-        "name": "Connection"
-      },
-      "node_online": {
-        "name": "Online"
-      }
-    },
-    "climate": {
-      "room": {
-        "name": "Room thermostat"
       }
     }
   },

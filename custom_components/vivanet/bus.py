@@ -228,7 +228,7 @@ class VivaNetBus:
         except p.ProtocolError as err:
             raise VivaNetError(str(err)) from err
 
-    async def domus_write(self, address: int, **values: float) -> p.DomusStatus:
+    async def domus_write(self, address: int, **values: float | bool) -> p.DomusStatus:
         """Write Domus fields (see :data:`protocol.DOMUS_WRITABLE`); returns the new status."""
         reply = await self.request(
             address, p.CMD_DOMUS, p.build_domus_write_payload(**values)  # type: ignore[arg-type]

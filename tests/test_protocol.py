@@ -207,6 +207,20 @@ def test_domus_write_rejects_out_of_range_values():
         raise AssertionError(f"{kwargs} should be rejected")
 
 
+def test_domus_write_heating_and_outputs_flags():
+    """Status On/Off is WriteFLAG_H bit 7 (data byte 7); On/Off 1-4 are WriteFLAG_L bits 4-7
+    (data bytes 12-15), see p. 24."""
+    w = p.build_domus_write_payload(heating=True)
+    assert (w[0], w[1]) == (0b10000000, 0) and w[2 + 7] == 1
+    for n, bit in zip((1, 2, 3, 4), (4, 5, 6, 7)):
+        w = p.build_domus_write_payload(**{f"out{n}": True})
+        assert (w[0], w[1]) == (0, 1 << bit), n
+        assert w[2 + 11 + n] == 1 and sum(w[2:]) == 1
+    # False is written too (flag set, byte 0): it switches the output off
+    w = p.build_domus_write_payload(out2=False, heating=False)
+    assert (w[0], w[1]) == (0b10000000, 0b00100000) and sum(w[2:]) == 0
+
+
 # -- gp string / weather -----------------------------------------------------
 
 

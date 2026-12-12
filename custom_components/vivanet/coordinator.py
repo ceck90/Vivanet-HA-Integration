@@ -308,8 +308,8 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
             raise HomeAssistantError(f"VivaNET device {address}: {err}") from err
         await self.async_request_refresh()
 
-    async def async_set_domus(self, address: int, **values: float) -> None:
-        """Send Domus values (temperature, humidity, ...) to the device."""
+    async def async_set_domus(self, address: int, **values: float | bool) -> None:
+        """Send Domus values (temperature, humidity, heating, outputs...) to the device."""
         try:
             domus = await self.bus.domus_write(address, **values)
         except VivaNetError as err:

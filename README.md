@@ -77,33 +77,35 @@ Two options, equivalent for the integration:
 | `number` | treble, mid, bass (-10...+10 dB), FM frequency; with Domus: room temperature, room humidity, dew point, 2 spare temperatures (**inputs**, see below; the spare ones are disabled by default) |
 | `button` | station ±, album ±, radio presets 1-6 |
 | `sensor` | radio station (RDS/DAB), album, track |
-| `binary_sensor` | contact inputs OC1, OC2, OC3/IL; with Domus: heating and 4 auxiliary outputs (disabled) |
+| `binary_sensor` | contact inputs OC1, OC2, OC3/IL |
+| `switch` | (Domus only) heating status and 4 spare outputs: On/Off values written by Home Assistant (see below; the outputs are disabled by default) |
 | `climate` | (Domus only) current temperature and humidity (the values written to the Domus, see below) and writable set point |
 
 ### Domus: values written by Home Assistant
 
-A Domus does not measure anything: the room temperature, the humidity, the dew point and the two
-spare temperatures are values that **Home Assistant writes to the device** (write flags of the Domus
-command, `WriteFLAG_H`/`WriteFLAG_L` in the protocol document). That is why they are `number`
-entities, not sensors: until something writes them, the device reports 0.
+A Domus does not measure or switch anything on its own: the room temperature, the humidity, the dew
+point, the two spare temperatures, the heating status and the four spare outputs are values that
+**Home Assistant writes to the device** (write flags of the Domus command, `WriteFLAG_H`/`WriteFLAG_L`
+in the protocol document). That is why they are `number` and `switch` entities, not sensors: until
+something writes them, the device reports 0 (off).
 
 You can write them in two ways:
 
 - **Link them to other entities.** After saving a device with *Domus* enabled, the options flow shows
   *Values for the Domus*: pick, for each value, the entity that provides it (a `sensor`, `number` or
-  `input_number`, e.g. a room temperature sensor), or leave it empty. Home Assistant sends the value
+  `input_number` for temperatures and humidity, e.g. a room temperature sensor; a `binary_sensor`,
+  `input_boolean`, `switch` or `light` for heating status and outputs), or leave it empty. Home Assistant sends the value
   when the entity changes, every 5 minutes and when the device comes back online. Temperatures are
-  converted to °C; unavailable, unknown or out-of-range states are ignored (the device keeps the last
+  converted to °C; On/Off fields follow `on`/`off`; unavailable, unknown or out-of-range states are ignored (the device keeps the last
   value). You can change the links later with *Rename or edit a device*.
-- **Write the `number` entities yourself** (the `number.set_value` action), e.g. from an automation.
+- **Write the entities yourself** (`number.set_value`, `switch.turn_on`/`turn_off`), e.g. from an
+  automation.
 
 The set point of the room (`climate`) is written the same way.
 
-> The protocol document marks room temperature, humidity, dew point and the heater status as
+> The protocol document marks room temperature, humidity, dew point and the heating status as
 > "read-only" in the text of the Domus command, but the same page defines write flags for them. This
 > integration writes them (the flags are the ones in the table); please confirm on a real Domus.
-> The heater status and the four spare outputs have write flags too but are not written by this
-> integration.
 
 ### Bus and device status
 
