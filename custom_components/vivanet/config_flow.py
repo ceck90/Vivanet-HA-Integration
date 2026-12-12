@@ -79,6 +79,15 @@ def _list_serial_ports() -> list[str]:
         return []
 
 
+def _box(minimum: int, maximum: int) -> selector.NumberSelector:
+    """A numeric input box (not a slider)."""
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=minimum, max=maximum, step=1, mode=selector.NumberSelectorMode.BOX
+        )
+    )
+
+
 def _addr_selector() -> selector.NumberSelector:
     return selector.NumberSelector(
         selector.NumberSelectorConfig(min=1, max=127, step=1, mode=selector.NumberSelectorMode.BOX)
@@ -502,12 +511,8 @@ class VivaNetOptionsFlow(OptionsFlow):
             errors=errors,
             data_schema=vol.Schema(
                 {
-                    vol.Required("first", default=1): vol.All(
-                        vol.Coerce(int), vol.Range(min=1, max=127)
-                    ),
-                    vol.Required("last", default=127): vol.All(
-                        vol.Coerce(int), vol.Range(min=1, max=127)
-                    ),
+                    vol.Required("first", default=1): _addr_selector(),
+                    vol.Required("last", default=127): _addr_selector(),
                 }
             ),
         )
@@ -574,15 +579,9 @@ class VivaNetOptionsFlow(OptionsFlow):
             return self._save()
         current = self.options
         schema: dict[Any, Any] = {
-            vol.Required(CONF_POLL_INTERVAL, default=current[CONF_POLL_INTERVAL]): vol.All(
-                vol.Coerce(int), vol.Range(min=1, max=300)
-            ),
-            vol.Required(CONF_TIMEOUT_MS, default=current[CONF_TIMEOUT_MS]): vol.All(
-                vol.Coerce(int), vol.Range(min=50, max=2000)
-            ),
-            vol.Required(CONF_RETRIES, default=current[CONF_RETRIES]): vol.All(
-                vol.Coerce(int), vol.Range(min=0, max=5)
-            ),
+            vol.Required(CONF_POLL_INTERVAL, default=current[CONF_POLL_INTERVAL]): _box(1, 300),
+            vol.Required(CONF_TIMEOUT_MS, default=current[CONF_TIMEOUT_MS]): _box(50, 2000),
+            vol.Required(CONF_RETRIES, default=current[CONF_RETRIES]): _box(0, 5),
             vol.Required(
                 CONF_AUTO_DISCOVERY, default=current.get(CONF_AUTO_DISCOVERY, True)
             ): bool,
