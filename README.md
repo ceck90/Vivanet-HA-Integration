@@ -79,6 +79,7 @@ Two options, equivalent for the integration:
 | `sensor` | radio station (RDS/DAB), album, track |
 | `binary_sensor` | contact inputs OC1, OC2, OC3/IL |
 | `switch` | (room controller only) heating status and 4 spare outputs: On/Off values written by Home Assistant (see below; the outputs are disabled by default) |
+| `text` | (V3 only) Message: write a text and it is shown on the device display |
 | `climate` | (room controller only) current temperature and humidity (the values written to the Domus, see below) and writable set point |
 
 ### Room controller (Domus): values written by Home Assistant
@@ -134,6 +135,10 @@ to 60 s) instead of hammering the port or the gateway. Status changes are writte
 > weather broadcast and fast config exist only in protocol V3 (FREENET MK3 / FREESource MK3). On a V1/V2 bus
 > the options flow hides the room controller and weather options, no room controller entities are
 > created and `send_message` returns an error.
+
+Every device has a `text` entity, **Message** (V3 only): write a text (max 40 characters) and it is shown as a
+pop-up on the display. The entity keeps the last text sent. For automations use the service
+`vivanet.send_message`, which also lets you choose the priority.
 
 Service `vivanet.send_message` (on a `media_player`): shows a text (max 40 characters) on the display;
 priority 0 = standby only, 1 = pop-up, 2 = priority pop-up.

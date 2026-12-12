@@ -292,6 +292,11 @@
       "output_4": {
         "name": "Spare output 4"
       }
+    },
+    "text": {
+      "message": {
+        "name": "Message"
+      }
     }
   },
   "services": {

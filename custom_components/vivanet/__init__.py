@@ -51,6 +51,7 @@ PLATFORMS = [
     Platform.CLIMATE,
     Platform.BUTTON,
     Platform.SWITCH,
+    Platform.TEXT,
 ]
 
 

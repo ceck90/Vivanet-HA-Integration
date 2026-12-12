@@ -794,6 +794,7 @@ async def test_v3_only_features_are_filtered_on_older_protocols(hass: HomeAssist
     entry, _, patcher = await _setup(hass, [dev(1, "Soggiorno", domus=True)], [s1], version=2)
     try:
         assert hass.states.get("media_player.soggiorno") is not None
+        assert hass.states.get("text.soggiorno_message") is None  # V3 only
         for entity_id in (
             "climate.soggiorno_room_controller_room_thermostat",
             "number.soggiorno_room_controller_room_temperature",
@@ -815,4 +816,34 @@ async def test_v3_only_features_are_filtered_on_older_protocols(hass: HomeAssist
         assert "weather_entity" not in {str(k) for k in result["data_schema"].schema}
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_message_text_entity_sends_a_popup(hass: HomeAssistant):
+    s1 = FakeSlave(1)
+    entry, fake, patcher = await _setup(hass, [dev(1, "Soggiorno")], [s1])
+    try:
+        entity_id = "text.soggiorno_message"
+        assert hass.states.get(entity_id).state == ""
+        await hass.services.async_call(
+            "text", "set_value", {"entity_id": entity_id, "value": "Cena pronta"}, blocking=True
+        )
+        gp = [f for f in fake.sent if f.cmd == 0x06][-1]
+        assert gp.payload[0] == 1 and gp.payload[3:] == b"Cena pronta"  # pop-up
+        assert hass.states.get(entity_id).state == "Cena pronta"
+        # the service stays available for automations, with a choice of priority
+        await hass.services.async_call(
+            DOMAIN,
+            "send_message",
+            {"entity_id": "media_player.soggiorno", "message": "Ciao", "priority": 0},
+            blocking=True,
+        )
+        assert [f for f in fake.sent if f.cmd == 0x06][-1].payload[0] == 0
+        # over 40 characters is refused by the entity
+        with pytest.raises(Exception):
+            await hass.services.async_call(
+                "text", "set_value", {"entity_id": entity_id, "value": "x" * 41}, blocking=True
+            )
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()
