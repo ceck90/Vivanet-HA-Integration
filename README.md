@@ -208,3 +208,10 @@ payloads, the bus with simulated slaves (timeout, retry, echo, noise) and the in
 Home Assistant core (setup, controls, two buses, config flow, scan).
 `custom_components/vivanet/protocol.py`, `transport.py` and `bus.py` do not depend on Home Assistant
 and can be used on their own.
+
+## License
+
+[PolyForm Strict License 1.0.0](LICENSE): free for **noncommercial** use (personal, research,
+educational and similar). **Commercial use, redistribution and modification** of the software are
+not permitted. This is a source-available license, not an open source one. For other uses, contact
+the author.
