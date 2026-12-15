@@ -185,12 +185,6 @@
       "seek_next": {
         "name": "Next station"
       },
-      "album_prev": {
-        "name": "Previous album"
-      },
-      "album_next": {
-        "name": "Next album"
-      },
       "preset_1": {
         "name": "Preset 1"
       },

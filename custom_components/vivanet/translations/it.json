@@ -185,12 +185,6 @@
       "seek_next": {
         "name": "Stazione successiva"
       },
-      "album_prev": {
-        "name": "Album precedente"
-      },
-      "album_next": {
-        "name": "Album successivo"
-      },
       "preset_1": {
         "name": "Memoria 1"
       },

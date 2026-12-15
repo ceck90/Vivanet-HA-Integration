@@ -80,6 +80,7 @@ SOURCES: dict[int, str] = {
     18: "DAB/DAB+ Radio",
 }
 CA20_SOURCES = frozenset(range(2, 9))
+FREE_MK4_HIDDEN_SOURCES = frozenset({10, 11, 12, 13})
 RADIO_SOURCES = frozenset({1, 18})
 PLAYER_SOURCES = frozenset({11, 14})
 

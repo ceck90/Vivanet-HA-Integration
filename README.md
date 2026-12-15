@@ -7,7 +7,7 @@
 [![Validate](https://github.com/ceck90/Vivanet-HA-Integration/actions/workflows/validate.yml/badge.svg)](https://github.com/ceck90/Vivanet-HA-Integration/actions/workflows/validate.yml)
 [![Tests](https://github.com/ceck90/Vivanet-HA-Integration/actions/workflows/tests.yml/badge.svg)](https://github.com/ceck90/Vivanet-HA-Integration/actions/workflows/tests.yml)
 
-Custom integration for **Vivaldi FREENET MK3 / FREESource MK3** devices on the VivaNET RS485 bus
+Custom integration for **Vivaldi FREENET MK3 / FREESource MK3 / FREE MK4** devices on the VivaNET RS485 bus
 (protocol "VivaNET Bus v2.0 & v3.0 rel 3.00").
 
 - Home Assistant is the **only master** on the bus (it polls every slave).
@@ -60,14 +60,15 @@ Two options, equivalent for the integration:
      that answer.
    - **Add a device by address**: bus address, a **name of your own** (required, unique on the bus),
      model and two options: *Room controller (Domus)* (enables room temperature/humidity/set point) and *CA20/21*
-     (enables the matrix inputs as sources). The device does not need to be online: an unreachable
+     (enables the matrix inputs as sources). **FREE MK4** hides Mic Input, Mic Output, Bus Mic Call
+     and USB MP3. The device does not need to be online: an unreachable
      device is simply shown as unavailable until it answers.
    - **Rename or edit a device**: pick it from the list (devices that still have the default name are
      marked with `*`) to change its name, model and options. Home Assistant keeps the original
      `entity_id` of existing entities and shows the new name.
    - **Polling and weather settings**: interval, timeout, retries, automatic discovery and,
-     optionally, a `weather` entity whose data (icon, temperature, humidity, pressure) is broadcast to the devices every
-     5 minutes.
+     optionally, a `weather` entity. Its current values (icon, temperature, humidity, pressure)
+     are broadcast at startup and every 5 minutes, even if the weather entity has not changed.
 
 ## Entities per device
 
@@ -75,12 +76,29 @@ Two options, equivalent for the integration:
 |---|---|
 | `media_player` | on/off, volume (0-50) and mute, source, play/pause, track ±, title/album/station |
 | `number` | treble, mid, bass (-10...+10 dB), FM frequency; with a room controller: room temperature, room humidity, dew point, 2 spare temperatures (**inputs**, see below; the spare ones are disabled by default) |
-| `button` | station ±, album ±, radio presets 1-6 |
+| `button` | station ±, radio presets 1-6 |
 | `sensor` | radio station (RDS/DAB), album, track |
 | `binary_sensor` | contact inputs OC1, OC2, OC3/IL |
 | `switch` | (room controller only) heating status and 4 spare outputs: On/Off values written by Home Assistant (see below; the outputs are disabled by default) |
 | `text` | (V3 only) Message: write a text and it is shown on the device display |
 | `climate` | (room controller only) current temperature and humidity (the values written to the Domus, see below) and writable set point |
+
+### VivaNET dashboard card
+
+The card is bundled with the integration. In *Settings → Dashboards → Resources*, add
+`/vivanet/vivanet-card.js` as a **JavaScript module**. The Resources menu requires Advanced Mode.
+For YAML-managed resources, add the same URL with `type: module` to the Lovelace resources.
+
+Add a manual card to your dashboard:
+
+```yaml
+type: custom:vivanet-card
+entity: media_player.soggiorno
+name: Soggiorno # optional
+```
+
+The card shows the title and album and offers power, source, volume, mute, play/pause and track
+navigation. It uses the media player's state and services; no separate bus configuration is needed.
 
 ### Room controller (Domus): values written by Home Assistant
 
@@ -164,10 +182,11 @@ You can also add devices yourself by address (see above), with or without discov
 
 ## How polling works
 
-On every cycle (default 5 s) Home Assistant queries each device in sequence (QUERY 0x01). If the source
-is radio it asks for the station name, if it is USB/Bluetooth for album and track, and with Domus it
-also reads command 0x05. User commands go through the same queue (one frame at a time on the bus) and
-the device's reply updates the state immediately. A device that does not answer for 2 cycles becomes
+On every cycle (default 5 s) Home Assistant queries each device in sequence (QUERY 0x01). For FM, DAB,
+USB and Bluetooth it requests album and track; for radio the track title is also the station name.
+With Domus it also reads command 0x05. Commands go through the same queue (one frame at a time).
+WRITE and Domus write replies update the reported state immediately without another QUERY.
+A device that does not answer for 2 cycles becomes
 *unavailable* and is queried only 1 cycle out of 6.
 
 ## Assumptions to verify on first start

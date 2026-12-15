@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import patch
 
 import pytest
@@ -9,11 +10,16 @@ from fake_device import FakeBus, FakeSlave
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.config_entries import ConfigEntryState
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
+from custom_components.vivanet import protocol as p
 from custom_components.vivanet.transport import TransportError as HaTransportError
 from custom_components.vivanet.const import (
     CONF_ADDRESS,
+    CONF_AUTO_DISCOVERY,
     CONF_CA20,
     CONF_CONNECTION,
     CONF_DEVICES,
@@ -25,12 +31,15 @@ from custom_components.vivanet.const import (
     CONF_RETRIES,
     CONF_SERVER_ADDRESS,
     CONF_TIMEOUT_MS,
+    CONF_WEATHER_ENTITY,
     DOMAIN,
+    MODEL_FREE_MK4,
+    WEATHER_PUSH_MINUTES,
 )
 
 DATA = {
     CONF_CONNECTION: "tcp",
-    "host": "192.0.2.10",
+    "host": "192.168.2.10",
     "port": 8899,
     CONF_PROTOCOL_VERSION: 3,
     CONF_SERVER_ADDRESS: 0,
@@ -52,7 +61,7 @@ def _enable(enable_custom_integrations):
     yield
 
 
-async def _setup(hass: HomeAssistant, devices, slaves, offline=False, version=3):
+async def _setup(hass: HomeAssistant, devices, slaves, offline=False, version=3, options=None):
     fake = FakeBus(version, slaves)
     fake.error_cls = HaTransportError
     fake.offline = offline
@@ -66,6 +75,7 @@ async def _setup(hass: HomeAssistant, devices, slaves, offline=False, version=3)
             CONF_POLL_INTERVAL: 5,
             CONF_TIMEOUT_MS: 100,
             CONF_RETRIES: 0,
+            **(options or {}),
         },
     )
     entry.add_to_hass(hass)
@@ -180,12 +190,114 @@ async def test_setup_entities_and_controls(hass: HomeAssistant):
 async def test_bluetooth_source_shows_track_names(hass: HomeAssistant):
     s1 = FakeSlave(1)
     s1.power, s1.source = True, 14
-    entry, _, patcher = await _setup(hass, [dev(1, "Soggiorno")], [s1])
+    entry, fake, patcher = await _setup(hass, [dev(1, "Soggiorno")], [s1])
     try:
         st = hass.states.get("media_player.soggiorno")
         assert st.state == "on" and st.attributes["source"] == "Bluetooth"
         assert st.attributes["media_title"] == "TRACK"
         assert st.attributes["media_album_name"] == "ALBUM"
+        assert st.attributes["assumed_state"] is True
+        for action in ("media_previous_track", "media_next_track"):
+            await hass.services.async_call(
+                "media_player", action, {"entity_id": st.entity_id}, blocking=True
+            )
+        controls = [frame.payload[2:4] for frame in fake.sent if frame.cmd == p.CMD_MEDIA_CONTROL]
+        assert controls == [bytes([0, p.PREVIOUS]), bytes([0, p.NEXT])]
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+@pytest.mark.parametrize("source", sorted(p.RADIO_SOURCES))
+async def test_radio_metadata_and_immediate_write_reply(hass: HomeAssistant, source):
+    slave = FakeSlave(1)
+    slave.power, slave.source = True, source
+    slave.track, slave.album = "RADIO TEST", "PROGRAM"
+    entry, fake, patcher = await _setup(hass, [dev(1, "Radio")], [slave])
+    try:
+        entity_id = "media_player.radio"
+        attrs = hass.states.get(entity_id).attributes
+        assert attrs["media_title"] == attrs["media_channel"] == "RADIO TEST"
+        assert attrs["media_album_name"] == "PROGRAM"
+        assert [
+            f.payload[2] for f in fake.sent if f.cmd == p.CMD_STRING_REQUEST
+        ] == [p.STRING_TYPE_ALBUM, p.STRING_TYPE_TRACK]
+
+        fake.sent.clear()
+        await hass.services.async_call(
+            "media_player", "volume_set", {"entity_id": entity_id, "volume_level": 0.6}, blocking=True
+        )
+        attrs = hass.states.get(entity_id).attributes
+        assert attrs["volume_level"] == 0.6
+        assert attrs["media_channel"] == "RADIO TEST"
+
+        await hass.services.async_call(
+            "media_player", "select_source",
+            {"entity_id": entity_id, "source": "Bluetooth"}, blocking=True,
+        )
+        attrs = hass.states.get(entity_id).attributes
+        assert attrs["source"] == "Bluetooth"
+        assert not {"media_title", "media_album_name", "media_channel"} & attrs.keys()
+        assert [f.cmd for f in fake.sent] == [p.CMD_WRITE, p.CMD_WRITE]
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_free_mk4_sources_and_removed_album_buttons(hass: HomeAssistant):
+    slave = FakeSlave(1)
+    slave.power, slave.source = True, 11
+    entry, fake, patcher = await _setup(
+        hass,
+        [{**dev(1, "Studio"), CONF_MODEL: MODEL_FREE_MK4}, dev(2, "Soggiorno")],
+        [slave, FakeSlave(2)],
+    )
+    try:
+        mk4 = hass.states.get("media_player.studio")
+        mk3 = hass.states.get("media_player.soggiorno")
+        assert set(mk3.attributes["source_list"]) - set(mk4.attributes["source_list"]) == {
+            "Bus Mic Call", "USB MP3", "Mic Input", "Mic Output",
+        }
+        assert "source" not in mk4.attributes
+        count = len(fake.sent)
+        with pytest.raises(ServiceValidationError):
+            await hass.services.async_call(
+                "media_player", "select_source",
+                {"entity_id": mk4.entity_id, "source": "USB MP3"}, blocking=True,
+            )
+        assert len(fake.sent) == count
+
+        registry = er.async_get(hass)
+        obsolete = [
+            registry.async_get_or_create("button", DOMAIN, f"{entry.entry_id}_1_{key}", config_entry=entry)
+            for key in ("album_prev", "album_next")
+        ]
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        assert all(registry.async_get(item.entity_id) is None for item in obsolete)
+        assert hass.states.get("button.studio_next_station") is not None
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_weather_rebroadcasts_without_entity_changes(hass: HomeAssistant):
+    hass.states.async_set(
+        "weather.casa", "sunny", {"temperature": 10, "temperature_unit": "°C"}
+    )
+    entry, fake, patcher = await _setup(
+        hass, [], [], options={CONF_WEATHER_ENTITY: "weather.casa", CONF_AUTO_DISCOVERY: False}
+    )
+    try:
+        assert len([f for f in fake.sent if f.cmd == p.CMD_WEATHER]) == 1
+        future = dt_util.utcnow() + timedelta(minutes=WEATHER_PUSH_MINUTES, seconds=1)
+        with patch("custom_components.vivanet.weather.dt_util.now", return_value=future):
+            async_fire_time_changed(hass, future)
+            await hass.async_block_till_done(wait_background_tasks=True)
+        frames = [f for f in fake.sent if f.cmd == p.CMD_WEATHER]
+        assert len(frames) == 2
+        assert all(f.dest == 0xFE and f.is_broadcast and not f.response_requested for f in frames)
+        assert frames[0].payload[2:7] != frames[1].payload[2:7]
+        assert frames[0].payload[7:] == frames[1].payload[7:]
     finally:
         assert await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()

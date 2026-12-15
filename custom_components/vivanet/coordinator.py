@@ -41,6 +41,12 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
+def _metadata_key(status: p.DeviceStatus | None) -> tuple[int, int | None] | None:
+    if status is None or not status.power:
+        return None
+    return status.source, status.fm_raw if status.source == 1 else None
+
+
 @dataclass
 class DeviceData:
     """Last known state of one device on the bus."""
@@ -55,6 +61,11 @@ class DeviceData:
     album: str | None = None
     track: str | None = None
     domus: p.DomusStatus | None = None
+
+    def apply_status(self, status: p.DeviceStatus) -> None:
+        if _metadata_key(self.status) != _metadata_key(status):
+            self.station = self.album = self.track = None
+        self.status = status
 
 
 class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
@@ -141,6 +152,7 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
     def _link_ok(self) -> None:
         self.link_error = None
         self._link_failures = 0
+        self._next_link_try = 0.0
 
     # -- polling ---------------------------------------------------------------
 
@@ -252,15 +264,18 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
 
     async def _poll_device(self, dev: dict[str, Any], state: DeviceData) -> None:
         address = state.address
-        state.status = status = await self.bus.query(address)
+        status = await self.bus.query(address)
+        state.apply_status(status)
 
-        state.station = state.album = state.track = None
-        if status.power:
-            if status.source in p.RADIO_SOURCES:
-                state.station = await self._optional_string(address, p.STRING_TYPE_STATION)
-            elif status.source in p.PLAYER_SOURCES:
-                state.album = await self._optional_string(address, p.STRING_TYPE_ALBUM)
-                state.track = await self._optional_string(address, p.STRING_TYPE_TRACK)
+        is_radio = status.source in p.RADIO_SOURCES
+        if status.power and (is_radio or status.source in p.PLAYER_SOURCES):
+            album = await self._optional_string(address, p.STRING_TYPE_ALBUM)
+            track = await self._optional_string(address, p.STRING_TYPE_TRACK)
+            # A WRITE may have changed the source while the string requests were pending.
+            if _metadata_key(state.status) == _metadata_key(status):
+                state.album = album
+                state.track = track
+                state.station = track if is_radio else None
 
         if dev.get(CONF_DOMUS):
             try:
@@ -298,9 +313,8 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
         except VivaNetError as err:
             raise HomeAssistantError(f"VivaNET device {address}: {err}") from err
         state = self._state[address]
-        state.status = status
-        self._mark_online(state)
-        self._publish()
+        state.apply_status(status)
+        self._publish_write(state)
 
     async def async_media(self, address: int, **controls: int) -> None:
         try:
@@ -317,7 +331,12 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
             raise HomeAssistantError(f"VivaNET device {address}: {err}") from err
         state = self._state[address]
         state.domus = domus
+        self._publish_write(state)
+
+    def _publish_write(self, state: DeviceData) -> None:
+        self._link_ok()
         self._mark_online(state)
+        self._log_status_change()
         self._publish()
 
     async def async_set_setpoint(self, address: int, celsius: float) -> None:

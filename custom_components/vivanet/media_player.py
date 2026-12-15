@@ -1,4 +1,4 @@
-"""Media player: one per FREENET MK3 / FREESource MK3."""
+"""One media player per VivaNET device."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from homeassistant.components.media_player import (
     MediaPlayerState,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -22,6 +23,8 @@ from .const import (
     ATTR_PRIORITY,
     CONF_ADDRESS,
     CONF_CA20,
+    CONF_MODEL,
+    MODEL_FREE_MK4,
     SERVICE_SEND_MESSAGE,
 )
 from .entity import VivaNetEntity
@@ -67,8 +70,15 @@ class VivaNetMediaPlayer(VivaNetEntity, MediaPlayerEntity):
     def __init__(self, coordinator, device) -> None:
         super().__init__(coordinator, device, "media_player")
         ca20 = bool(device.get(CONF_CA20))
+        self._hidden_sources = (
+            p.FREE_MK4_HIDDEN_SOURCES
+            if device.get(CONF_MODEL) == MODEL_FREE_MK4
+            else frozenset()
+        )
         self._sources = {
-            sid: name for sid, name in p.SOURCES.items() if ca20 or sid not in p.CA20_SOURCES
+            sid: name
+            for sid, name in p.SOURCES.items()
+            if sid not in self._hidden_sources and (ca20 or sid not in p.CA20_SOURCES)
         }
         self._by_name = {name: sid for sid, name in self._sources.items()}
 
@@ -80,6 +90,17 @@ class VivaNetMediaPlayer(VivaNetEntity, MediaPlayerEntity):
         if status is None:
             return None
         return MediaPlayerState.ON if status.power else MediaPlayerState.OFF
+
+    @property
+    def assumed_state(self) -> bool:
+        # VivaNET reports power, but not whether a media source is playing or paused.
+        status = self.data.status
+        return (
+            status is not None
+            and status.power
+            and status.source in p.PLAYER_SOURCES
+            and status.source in self._sources
+        )
 
     @property
     def volume_level(self) -> float | None:
@@ -98,7 +119,7 @@ class VivaNetMediaPlayer(VivaNetEntity, MediaPlayerEntity):
     @property
     def source(self) -> str | None:
         status = self.data.status
-        if status is None:
+        if status is None or status.source in self._hidden_sources:
             return None
         return self._sources.get(status.source) or p.SOURCES.get(status.source)
 
@@ -145,7 +166,12 @@ class VivaNetMediaPlayer(VivaNetEntity, MediaPlayerEntity):
         )
 
     async def async_select_source(self, source: str) -> None:
-        await self.coordinator.async_write(self._address, source=self._by_name[source])
+        source_id = self._by_name.get(source)
+        if source_id is None:
+            raise ServiceValidationError(
+                f"Source {source!r} is not available on VivaNET device {self._address}"
+            )
+        await self.coordinator.async_write(self._address, source=source_id)
 
     async def async_media_play(self) -> None:
         await self.coordinator.async_media(self._address, play_pause=p.PLAY)

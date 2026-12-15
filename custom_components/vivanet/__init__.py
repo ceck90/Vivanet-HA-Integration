@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
@@ -68,6 +70,20 @@ def build_transport(data: dict) -> Transport:
     if data[CONF_CONNECTION] == CONNECTION_SERIAL:
         return SerialTransport(data[CONF_SERIAL_PORT])
     return TcpTransport(data[CONF_HOST], data[CONF_PORT])
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Serve the bundled Lovelace card once, even with multiple buses."""
+    await hass.http.async_register_static_paths(
+        [
+            StaticPathConfig(
+                "/vivanet/vivanet-card.js",
+                str(Path(__file__).parent / "www" / "vivanet-card.js"),
+                False,
+            )
+        ]
+    )
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: VivaNetConfigEntry) -> bool:

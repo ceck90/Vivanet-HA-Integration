@@ -6,11 +6,14 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import VivaNetConfigEntry
 from . import protocol as p
+from .const import CONF_ADDRESS, DOMAIN
 from .entity import VivaNetEntity
 
 PARALLEL_UPDATES = 1
@@ -28,12 +31,6 @@ BUTTONS: tuple[VivaNetButtonDescription, ...] = (
     VivaNetButtonDescription(
         key="seek_next", translation_key="seek_next", controls={"seek": p.SEEK_NEXT}
     ),
-    VivaNetButtonDescription(
-        key="album_prev", translation_key="album_prev", controls={"album": p.PREVIOUS}
-    ),
-    VivaNetButtonDescription(
-        key="album_next", translation_key="album_next", controls={"album": p.NEXT}
-    ),
     *(
         VivaNetButtonDescription(
             key=f"preset_{n}",
@@ -49,6 +46,12 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: VivaNetConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data.coordinator
+    registry = er.async_get(hass)
+    for dev in coordinator.devices:
+        for key in ("album_prev", "album_next"):
+            unique_id = f"{entry.entry_id}_{dev[CONF_ADDRESS]}_{key}"
+            if entity_id := registry.async_get_entity_id(Platform.BUTTON, DOMAIN, unique_id):
+                registry.async_remove(entity_id)
     async_add_entities(
         VivaNetButton(coordinator, dev, desc) for dev in coordinator.devices for desc in BUTTONS
     )
