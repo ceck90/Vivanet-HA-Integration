@@ -19,6 +19,8 @@ jobs:
       - uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa # main
         with:
           category: integration
+          # Custom repository: PolyForm Strict is not an OSI-approved license.
+          ignore: license
 
   hassfest:
     runs-on: ubuntu-latest
