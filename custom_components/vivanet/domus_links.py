@@ -32,7 +32,7 @@ from .const import (
     CONF_LINKS,
     DOMUS_LINK_FIELDS,
     DOMUS_LINK_SWITCH_FIELDS,
-    DOMUS_PUSH_MINUTES,
+    DOMUS_PUSH_SECONDS,
 )
 from .coordinator import VivaNetCoordinator
 
@@ -78,7 +78,6 @@ def async_setup_domus_links(
         return lambda: None
 
     last: dict[tuple[int, str], tuple[float | bool, float]] = {}
-    resend_after = DOMUS_PUSH_MINUTES * 60
 
     async def push(address: int, only: str | None = None, *, force: bool = False) -> None:
         values: dict[str, Any] = {}
@@ -93,7 +92,7 @@ def async_setup_domus_links(
                 not force
                 and previous is not None
                 and previous[0] == value
-                and time.monotonic() - previous[1] < resend_after
+                and time.monotonic() - previous[1] < DOMUS_PUSH_SECONDS
             ):
                 continue
             values[field] = value
@@ -139,7 +138,7 @@ def async_setup_domus_links(
         async_track_time_interval(
             hass,
             lambda _now: hass.async_create_task(push_all()),
-            timedelta(minutes=DOMUS_PUSH_MINUTES),
+            timedelta(seconds=DOMUS_PUSH_SECONDS),
         ),
         coordinator.async_add_listener(_coordinator_update),
     ]

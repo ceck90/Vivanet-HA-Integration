@@ -68,7 +68,7 @@ Two options, equivalent for the integration:
      `entity_id` of existing entities and shows the new name.
    - **Polling and weather settings**: interval, timeout, retries, automatic discovery and,
      optionally, a `weather` entity. Its current values (icon, temperature, humidity, pressure)
-     are broadcast at startup and every 5 minutes, even if the weather entity has not changed.
+     are broadcast at startup and every 30 seconds, even if the weather entity has not changed.
 
 ## Entities per device
 

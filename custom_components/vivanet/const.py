@@ -63,8 +63,8 @@ DISCOVERY_PROBES_EMPTY_BUS = 8
 DISCOVERY_TIMEOUT = 0.12  # seconds; a QUERY reply takes a few ms
 #: an unreachable device is polled only once every N cycles
 UNAVAILABLE_BACKOFF_CYCLES = 6
-WEATHER_PUSH_MINUTES = 5
-DOMUS_PUSH_MINUTES = 5  # linked Domus values are re-sent this often (and when they change)
+WEATHER_PUSH_SECONDS = 30
+DOMUS_PUSH_SECONDS = 30  # linked Domus values are re-sent this often (and when they change)
 #: Domus values that can be linked to another entity (keys of CONF_LINKS)
 DOMUS_LINK_VALUE_FIELDS = ("room_temp", "humidity", "dew_point", "temp1", "temp2")
 #: ... and the On/Off ones: heating status and the four spare outputs

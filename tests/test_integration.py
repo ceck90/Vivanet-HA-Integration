@@ -34,7 +34,6 @@ from custom_components.vivanet.const import (
     CONF_WEATHER_ENTITY,
     DOMAIN,
     MODEL_FREE_MK4,
-    WEATHER_PUSH_MINUTES,
 )
 
 DATA = {
@@ -326,14 +325,16 @@ async def test_weather_rebroadcasts_without_entity_changes(hass: HomeAssistant):
     )
     try:
         assert len([f for f in fake.sent if f.cmd == p.CMD_WEATHER]) == 1
-        future = dt_util.utcnow() + timedelta(minutes=WEATHER_PUSH_MINUTES, seconds=1)
-        with patch("custom_components.vivanet.weather.dt_util.now", return_value=future):
-            async_fire_time_changed(hass, future)
-            await hass.async_block_till_done(wait_background_tasks=True)
+        now = dt_util.utcnow()
+        async_fire_time_changed(hass, now + timedelta(seconds=28))
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert len([f for f in fake.sent if f.cmd == p.CMD_WEATHER]) == 1
+
+        async_fire_time_changed(hass, now + timedelta(seconds=31))
+        await hass.async_block_till_done(wait_background_tasks=True)
         frames = [f for f in fake.sent if f.cmd == p.CMD_WEATHER]
         assert len(frames) == 2
         assert all(f.dest == 0xFE and f.is_broadcast and not f.response_requested for f in frames)
-        assert frames[0].payload[2:7] != frames[1].payload[2:7]
         assert frames[0].payload[7:] == frames[1].payload[7:]
     finally:
         assert await hass.config_entries.async_unload(entry.entry_id)

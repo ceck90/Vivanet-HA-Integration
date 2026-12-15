@@ -14,7 +14,7 @@ from homeassistant.util.unit_conversion import PressureConverter, TemperatureCon
 
 from . import protocol as p
 from .bus import VivaNetBus, VivaNetError
-from .const import WEATHER_PUSH_MINUTES
+from .const import WEATHER_PUSH_SECONDS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -77,7 +77,7 @@ def collect_values(hass: HomeAssistant, entity_id: str) -> dict[str, object]:
 def async_setup_weather_push(
     hass: HomeAssistant, bus: VivaNetBus, entity_id: str
 ) -> Callable[[], None]:
-    """Broadcast weather now and every few minutes; returns the unsubscribe callback."""
+    """Broadcast weather immediately and on a fixed interval; return the unsubscribe callback."""
 
     async def _push(_now: datetime | None = None) -> None:
         values = collect_values(hass, entity_id)
@@ -87,4 +87,4 @@ def async_setup_weather_push(
             _LOGGER.debug("Weather broadcast failed: %s", err)
 
     hass.async_create_task(_push())
-    return async_track_time_interval(hass, _push, timedelta(minutes=WEATHER_PUSH_MINUTES))
+    return async_track_time_interval(hass, _push, timedelta(seconds=WEATHER_PUSH_SECONDS))
