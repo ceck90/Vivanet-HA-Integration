@@ -294,6 +294,16 @@
     }
   },
   "services": {
+    "recall_radio_preset": {
+      "name": "Recall radio preset",
+      "description": "Recalls a stored station on the active FM or DAB source.",
+      "fields": {
+        "preset": {
+          "name": "Preset",
+          "description": "Memory slot from 1 to 6."
+        }
+      }
+    },
     "send_message": {
       "name": "Send message",
       "description": "Shows a text on the display of the device. Protocol V3 only.",
@@ -321,6 +331,9 @@
     }
   },
   "exceptions": {
+    "radio_source_required": {
+      "message": "Turn on the VivaNET player and select FM or DAB to recall a radio preset."
+    },
     "protocol_v3_required": {
       "message": "Text messages need protocol V3 (FREENET MK3 / FREESource MK3); this bus uses V1 or V2."
     }

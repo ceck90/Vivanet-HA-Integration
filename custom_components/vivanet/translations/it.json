@@ -294,6 +294,16 @@
     }
   },
   "services": {
+    "recall_radio_preset": {
+      "name": "Richiama memoria radio",
+      "description": "Richiama una stazione memorizzata sulla sorgente FM o DAB attiva.",
+      "fields": {
+        "preset": {
+          "name": "Memoria",
+          "description": "Posizione di memoria da 1 a 6."
+        }
+      }
+    },
     "send_message": {
       "name": "Invia messaggio",
       "description": "Mostra un testo sul display del dispositivo. Solo protocollo V3.",
@@ -321,6 +331,9 @@
     }
   },
   "exceptions": {
+    "radio_source_required": {
+      "message": "Accendi il player VivaNET e seleziona FM o DAB per richiamare una memoria radio."
+    },
     "protocol_v3_required": {
       "message": "I messaggi di testo richiedono il protocollo V3 (FREENET MK3 / FREESource MK3); questo bus usa V1 o V2."
     }

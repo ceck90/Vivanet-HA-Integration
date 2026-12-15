@@ -86,6 +86,8 @@ BUS_STATUSES = [
 
 ATTR_PRIORITY = "priority"
 ATTR_MESSAGE = "message"
+ATTR_PRESET = "preset"
+SERVICE_RECALL_RADIO_PRESET = "recall_radio_preset"
 SERVICE_SEND_MESSAGE = "send_message"
 
 

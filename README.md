@@ -97,8 +97,10 @@ entity: media_player.soggiorno
 name: Soggiorno # optional
 ```
 
-The card shows the title and album and offers power, source, volume, mute, play/pause and track
-navigation. It uses the media player's state and services; no separate bus configuration is needed.
+The card shows the title and album, reflects the device's power state, and puts the mute icon next
+to the volume slider. Bluetooth and USB show play, pause and track navigation. FM and DAB show
+station navigation and six buttons to recall stored stations. Other sources hide playback and
+navigation controls.
 
 ### Room controller (Domus): values written by Home Assistant
 

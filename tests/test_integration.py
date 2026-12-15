@@ -209,6 +209,43 @@ async def test_bluetooth_source_shows_track_names(hass: HomeAssistant):
 
 
 @pytest.mark.parametrize("source", sorted(p.RADIO_SOURCES))
+async def test_radio_player_can_seek_stations_and_recall_presets(hass: HomeAssistant, source):
+    slave = FakeSlave(1)
+    slave.power, slave.source = True, source
+    entry, fake, patcher = await _setup(hass, [dev(1, "Radio")], [slave])
+    try:
+        for action in ("media_previous_track", "media_next_track"):
+            await hass.services.async_call(
+                "media_player", action, {"entity_id": "media_player.radio"}, blocking=True
+            )
+        controls = [frame.payload[2:7] for frame in fake.sent if frame.cmd == p.CMD_MEDIA_CONTROL]
+        assert controls == [bytes([0, 0, 0, 0, p.SEEK_PREV]), bytes([0, 0, 0, 0, p.SEEK_NEXT])]
+
+        fake.sent.clear()
+        for preset in range(1, 7):
+            await hass.services.async_call(
+                DOMAIN, "recall_radio_preset", {"entity_id": "media_player.radio", "preset": preset},
+                blocking=True,
+            )
+        assert [f.payload[5] for f in fake.sent if f.cmd == p.CMD_MEDIA_CONTROL] == list(range(1, 7))
+
+        await hass.services.async_call(
+            "media_player", "select_source",
+            {"entity_id": "media_player.radio", "source": "AUX 1"}, blocking=True,
+        )
+        fake.sent.clear()
+        with pytest.raises(ServiceValidationError):
+            await hass.services.async_call(
+                DOMAIN, "recall_radio_preset", {"entity_id": "media_player.radio", "preset": 1},
+                blocking=True,
+            )
+        assert not fake.sent
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+@pytest.mark.parametrize("source", sorted(p.RADIO_SOURCES))
 async def test_radio_metadata_and_immediate_write_reply(hass: HomeAssistant, source):
     slave = FakeSlave(1)
     slave.power, slave.source = True, source

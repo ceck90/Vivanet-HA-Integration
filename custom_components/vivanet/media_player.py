@@ -20,11 +20,14 @@ from . import VivaNetConfigEntry
 from . import protocol as p
 from .const import (
     ATTR_MESSAGE,
+    ATTR_PRESET,
     ATTR_PRIORITY,
     CONF_ADDRESS,
     CONF_CA20,
     CONF_MODEL,
+    DOMAIN,
     MODEL_FREE_MK4,
+    SERVICE_RECALL_RADIO_PRESET,
     SERVICE_SEND_MESSAGE,
 )
 from .entity import VivaNetEntity
@@ -39,6 +42,11 @@ async def async_setup_entry(
     async_add_entities(VivaNetMediaPlayer(coordinator, dev) for dev in coordinator.devices)
 
     platform = entity_platform.async_get_current_platform()
+    platform.async_register_entity_service(
+        SERVICE_RECALL_RADIO_PRESET,
+        {vol.Required(ATTR_PRESET): vol.All(vol.Coerce(int), vol.Range(min=1, max=6))},
+        "async_recall_radio_preset",
+    )
     platform.async_register_entity_service(
         SERVICE_SEND_MESSAGE,
         {
@@ -180,10 +188,25 @@ class VivaNetMediaPlayer(VivaNetEntity, MediaPlayerEntity):
         await self.coordinator.async_media(self._address, play_pause=p.PAUSE)
 
     async def async_media_next_track(self) -> None:
-        await self.coordinator.async_media(self._address, track=p.NEXT)
+        await self._async_skip(track=p.NEXT, seek=p.SEEK_NEXT)
 
     async def async_media_previous_track(self) -> None:
-        await self.coordinator.async_media(self._address, track=p.PREVIOUS)
+        await self._async_skip(track=p.PREVIOUS, seek=p.SEEK_PREV)
+
+    async def _async_skip(self, *, track: int, seek: int) -> None:
+        status = self.data.status
+        if status is not None and status.source in p.RADIO_SOURCES:
+            await self.coordinator.async_media(self._address, seek=seek)
+        else:
+            await self.coordinator.async_media(self._address, track=track)
+
+    async def async_recall_radio_preset(self, preset: int) -> None:
+        status = self.data.status
+        if status is None or not status.power or status.source not in p.RADIO_SOURCES:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="radio_source_required"
+            )
+        await self.coordinator.async_media(self._address, memory=preset)
 
     async def async_send_message(self, message: str, priority: int) -> None:
         """Entity service: show a text on the device display."""
