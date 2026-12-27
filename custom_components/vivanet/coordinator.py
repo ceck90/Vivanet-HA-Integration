@@ -341,7 +341,22 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
         self._expect(address, False, fields)
         state.apply_status(self._settled(address, status))
         self._publish_write(state)
-        self._confirm_later(address, domus=False)
+        self._confirm_later([address], domus=False)
+
+    async def async_broadcast_write(self, **fields: Any) -> None:
+        """Write the same fields to every device of the bus. Nobody answers a broadcast:
+        the values are shown at once and each device is then asked for its state."""
+        try:
+            await self.bus.broadcast_write(**fields)
+        except VivaNetError as err:
+            raise HomeAssistantError(f"VivaNET broadcast: {err}") from err
+        addresses = [a for a, s in self._state.items() if s.available and s.status]
+        for address in addresses:
+            state = self._state[address]
+            self._expect(address, False, fields)
+            state.apply_status(_status_with(state.status, fields))
+        self.async_update_listeners()
+        self._confirm_later(addresses, domus=False)
 
     async def async_media(self, address: int, **controls: int) -> None:
         try:
@@ -360,7 +375,7 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
         self._expect(address, True, values)
         state.domus = self._settled(address, domus)
         self._publish_write(state)
-        self._confirm_later(address, domus=True)
+        self._confirm_later([address], domus=True)
 
     def _expect(self, address: int, domus: bool, written: dict[str, Any]) -> None:
         now = time.monotonic()
@@ -376,25 +391,26 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
             return reply
         return (_domus_with if domus else _status_with)(reply, written)
 
-    def _confirm_later(self, address: int, *, domus: bool) -> None:
-        """Ask the device what it did, without waiting for the next polling cycle."""
+    def _confirm_later(self, addresses: list[int], *, domus: bool) -> None:
+        """Ask the devices what they did, without waiting for the next polling cycle."""
 
         async def _confirm() -> None:
             await asyncio.sleep(WRITE_SETTLE_SECONDS)
-            state = self._state[address]
-            try:
-                if domus:
-                    state.domus = self._settled(address, await self.bus.domus_query(address))
-                else:
-                    state.apply_status(self._settled(address, await self.bus.query(address)))
-            except VivaNetError as err:
-                _LOGGER.debug("Cannot confirm the write on %s: %s", address, err)
-                return
-            # not async_set_updated_data: that would postpone the next polling cycle
-            self.async_update_listeners()
+            for address in addresses:
+                state = self._state[address]
+                try:
+                    if domus:
+                        state.domus = self._settled(address, await self.bus.domus_query(address))
+                    else:
+                        state.apply_status(self._settled(address, await self.bus.query(address)))
+                except VivaNetError as err:
+                    _LOGGER.debug("Cannot confirm the write on %s: %s", address, err)
+                    continue
+                # not async_set_updated_data: that would postpone the next polling cycle
+                self.async_update_listeners()
 
         self.config_entry.async_create_background_task(
-            self.hass, _confirm(), f"{DOMAIN} confirm {address}"
+            self.hass, _confirm(), f"{DOMAIN} confirm write"
         )
 
     def _publish_write(self, state: DeviceData) -> None:

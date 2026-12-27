@@ -30,7 +30,7 @@ from .const import (
     SERVICE_RECALL_RADIO_PRESET,
     SERVICE_SEND_MESSAGE,
 )
-from .entity import VivaNetEntity
+from .entity import VivaNetBusEntity, VivaNetEntity
 
 PARALLEL_UPDATES = 1
 
@@ -40,6 +40,8 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data.coordinator
     async_add_entities(VivaNetMediaPlayer(coordinator, dev) for dev in coordinator.devices)
+    if coordinator.devices:
+        async_add_entities([VivaNetAllMediaPlayer(coordinator)])
 
     platform = entity_platform.async_get_current_platform()
     platform.async_register_entity_service(
@@ -57,6 +59,22 @@ async def async_setup_entry(
         },
         "async_send_message",
     )
+
+
+def _device_sources(device: dict[str, Any]) -> tuple[dict[int, str], frozenset[int]]:
+    """The sources a device offers, and those its model does not have."""
+    ca20 = bool(device.get(CONF_CA20))
+    hidden = (
+        p.FREE_MK4_HIDDEN_SOURCES
+        if device.get(CONF_MODEL) == MODEL_FREE_MK4
+        else frozenset()
+    )
+    sources = {
+        sid: name
+        for sid, name in p.SOURCES.items()
+        if sid not in hidden and (ca20 or sid not in p.CA20_SOURCES)
+    }
+    return sources, hidden
 
 
 class VivaNetMediaPlayer(VivaNetEntity, MediaPlayerEntity):
@@ -77,17 +95,7 @@ class VivaNetMediaPlayer(VivaNetEntity, MediaPlayerEntity):
 
     def __init__(self, coordinator, device) -> None:
         super().__init__(coordinator, device, "media_player")
-        ca20 = bool(device.get(CONF_CA20))
-        self._hidden_sources = (
-            p.FREE_MK4_HIDDEN_SOURCES
-            if device.get(CONF_MODEL) == MODEL_FREE_MK4
-            else frozenset()
-        )
-        self._sources = {
-            sid: name
-            for sid, name in p.SOURCES.items()
-            if sid not in self._hidden_sources and (ca20 or sid not in p.CA20_SOURCES)
-        }
+        self._sources, self._hidden_sources = _device_sources(device)
         self._by_name = {name: sid for sid, name in self._sources.items()}
 
     # -- state -------------------------------------------------------------------
@@ -211,3 +219,93 @@ class VivaNetMediaPlayer(VivaNetEntity, MediaPlayerEntity):
     async def async_send_message(self, message: str, priority: int) -> None:
         """Entity service: show a text on the device display."""
         await self.coordinator.async_send_message(self._address, priority, message)
+
+
+class VivaNetAllMediaPlayer(VivaNetBusEntity, MediaPlayerEntity):
+    """General commands: one broadcast WRITE for every device of the bus."""
+
+    _attr_entity_category = None
+    _attr_translation_key = "all_devices"
+    _attr_volume_step = 0.04
+    _attr_supported_features = (
+        MediaPlayerEntityFeature.TURN_ON
+        | MediaPlayerEntityFeature.TURN_OFF
+        | MediaPlayerEntityFeature.VOLUME_SET
+        | MediaPlayerEntityFeature.VOLUME_STEP
+        | MediaPlayerEntityFeature.VOLUME_MUTE
+        | MediaPlayerEntityFeature.SELECT_SOURCE
+    )
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "all")
+        # only the sources every device has
+        common = dict(p.SOURCES)
+        for device in coordinator.devices:
+            sources, _ = _device_sources(device)
+            common = {sid: name for sid, name in common.items() if sid in sources}
+        self._sources = common
+        self._by_name = {name: sid for sid, name in common.items()}
+
+    def _statuses(self) -> list[p.DeviceStatus]:
+        return [
+            d.status for d in (self.coordinator.data or {}).values() if d.available and d.status
+        ]
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.link_up
+
+    @property
+    def state(self) -> MediaPlayerState | None:
+        statuses = self._statuses()
+        if not statuses:
+            return None
+        return MediaPlayerState.ON if any(s.power for s in statuses) else MediaPlayerState.OFF
+
+    @property
+    def volume_level(self) -> float | None:
+        statuses = self._statuses()
+        if not statuses:
+            return None
+        return round(sum(s.volume for s in statuses) / len(statuses)) / 50
+
+    @property
+    def is_volume_muted(self) -> bool | None:
+        statuses = self._statuses()
+        return all(s.muted for s in statuses) if statuses else None
+
+    @property
+    def source_list(self) -> list[str]:
+        return list(self._sources.values())
+
+    @property
+    def source(self) -> str | None:
+        ids = {s.source for s in self._statuses()}
+        return self._sources.get(ids.pop()) if len(ids) == 1 else None
+
+    async def async_turn_on(self) -> None:
+        await self.coordinator.async_broadcast_write(power=True)
+
+    async def async_turn_off(self) -> None:
+        await self.coordinator.async_broadcast_write(power=False)
+
+    async def async_set_volume_level(self, volume: float) -> None:
+        raw = p.volume_byte(round(volume * 50), bool(self.is_volume_muted))
+        await self.coordinator.async_broadcast_write(volume_with_mute=raw)
+
+    async def async_mute_volume(self, mute: bool) -> None:
+        # mute shares its byte with the volume: every device gets the same level
+        level = round((self.volume_level or 0) * 50)
+        await self.coordinator.async_broadcast_write(volume_with_mute=p.volume_byte(level, mute))
+
+    async def async_select_source(self, source: str) -> None:
+        source_id = self._by_name.get(source)
+        if source_id is None:
+            raise ServiceValidationError(f"Source {source!r} is not available on every device")
+        await self.coordinator.async_broadcast_write(source=source_id)
+
+    async def async_recall_radio_preset(self, preset: int) -> None:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="single_device_only")
+
+    async def async_send_message(self, message: str, priority: int) -> None:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="single_device_only")

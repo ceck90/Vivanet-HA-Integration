@@ -204,6 +204,15 @@ class VivaNetBus:
         assert reply is not None
         return self._status(reply)
 
+    async def broadcast_write(self, **fields: object) -> None:
+        """WRITE to every device at once (broadcast flag, no reply)."""
+        await self.request(
+            p.BROADCAST_ADDRESS,
+            p.CMD_WRITE,
+            p.build_write_payload(self._clock(), **fields),  # type: ignore[arg-type]
+            expect_reply=False,
+        )
+
     async def get_string(self, address: int, string_type: int) -> str:
         reply = await self.request(
             address, p.CMD_STRING_REQUEST, p.build_string_request_payload(string_type)

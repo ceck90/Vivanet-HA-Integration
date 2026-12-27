@@ -301,6 +301,11 @@
       "message": {
         "name": "Messaggio"
       }
+    },
+    "media_player": {
+      "all_devices": {
+        "name": "Tutti i dispositivi"
+      }
     }
   },
   "services": {
@@ -346,6 +351,9 @@
     },
     "protocol_v3_required": {
       "message": "I messaggi di testo richiedono il protocollo V3 (FREENET MK3 / FREESource MK3); questo bus usa V1 o V2."
+    },
+    "single_device_only": {
+      "message": "Questa azione funziona su un singolo dispositivo, non su \"Tutti i dispositivi\"."
     }
   }
 }

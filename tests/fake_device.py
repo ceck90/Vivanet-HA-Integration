@@ -157,8 +157,12 @@ class FakeBus(Transport):
             if self.drop_next:
                 self.drop_next -= 1
                 continue
+            if frame.is_broadcast:
+                for slave in self.slaves.values():
+                    slave.handle(frame)
+                continue
             slave = self.slaves.get(frame.dest & 0x7F)
-            if slave is None or frame.is_broadcast or not frame.response_requested:
+            if slave is None or not frame.response_requested:
                 continue
             result = slave.handle(frame)
             if result is None:

@@ -173,6 +173,17 @@ priority 0 = standby only, 1 = pop-up, 2 = priority pop-up.
 Home Assistant's local date and time (hour, minute, day, month, year) are sent to the devices in every
 QUERY and WRITE, i.e. on every poll.
 
+## General commands (broadcast)
+
+Every bus with at least one device has a media player **All devices** (on the bus device): on/off,
+volume, mute and source for all the devices at once, with a single broadcast frame (address 254).
+
+- The state is *on* if any device is on; the volume shown is the average.
+- The protocol keeps volume and mute in the same byte, so **volume and mute give every device the
+  same level**.
+- The source list contains only the sources that every device has.
+- Devices do not answer a broadcast: the new values are shown at once and then each device is queried.
+
 ## Automatic discovery
 
 With *Discover devices automatically* on (the default), every polling cycle also sends a QUERY to a few

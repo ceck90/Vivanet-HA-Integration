@@ -1172,3 +1172,47 @@ async def test_state_follows_a_command_although_the_reply_is_stale(hass: HomeAss
     finally:
         assert await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()
+
+
+async def test_general_commands_are_broadcast(hass: HomeAssistant):
+    s1, s2 = FakeSlave(1), FakeSlave(2)
+    s1.volume, s2.volume = 10, 30
+    entry, fake, patcher = await _setup(hass, [dev(1, "Soggiorno"), dev(2, "Cucina")], [s1, s2])
+    everything = "media_player.vivanet_all_devices"
+
+    async def call(service, **data):
+        await hass.services.async_call(
+            "media_player", service, {"entity_id": everything, **data}, blocking=True
+        )
+        await hass.async_block_till_done()
+
+    try:
+        state = hass.states.get(everything)
+        assert state.state == "off"
+
+        fake.sent.clear()
+        await call("turn_on")
+        writes = [f for f in fake.sent if f.cmd == p.CMD_WRITE]
+        assert [(f.dest, f.response_requested) for f in writes] == [(p.BROADCAST_ADDRESS, False)]
+        assert s1.power and s2.power
+        assert hass.states.get(everything).state == "on"
+        assert hass.states.get("media_player.cucina").state == "on"
+        assert hass.states.get(everything).attributes["volume_level"] == 0.4  # the average
+
+        await call("volume_set", volume_level=0.5)
+        assert s1.volume == s2.volume == 25
+        await call("volume_mute", is_volume_muted=True)
+        assert s1.muted and s2.muted and s1.volume == 25
+        await call("select_source", source="AUX 1")
+        assert s1.source == s2.source == 9
+        assert hass.states.get(everything).attributes["source"] == "AUX 1"
+        await call("turn_off")
+        assert not s1.power and not s2.power
+
+        with pytest.raises(ServiceValidationError):
+            await hass.services.async_call(
+                DOMAIN, "send_message", {"entity_id": everything, "message": "x"}, blocking=True
+            )
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
