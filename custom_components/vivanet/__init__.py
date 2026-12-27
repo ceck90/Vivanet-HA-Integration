@@ -54,6 +54,7 @@ PLATFORMS = [
     Platform.BUTTON,
     Platform.SWITCH,
     Platform.TEXT,
+    Platform.SELECT,
 ]
 
 

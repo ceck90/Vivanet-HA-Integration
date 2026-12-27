@@ -15,6 +15,7 @@ from . import VivaNetConfigEntry
 from . import protocol as p
 from .const import CONF_ADDRESS, DOMAIN
 from .entity import VivaNetEntity
+from .general import VivaNetGeneralEntity
 
 PARALLEL_UPDATES = 1
 
@@ -55,6 +56,10 @@ async def async_setup_entry(
     async_add_entities(
         VivaNetButton(coordinator, dev, desc) for dev in coordinator.devices for desc in BUTTONS
     )
+    if coordinator.devices:
+        async_add_entities(
+            [VivaNetAllPowerButton(coordinator, True), VivaNetAllPowerButton(coordinator, False)]
+        )
 
 
 class VivaNetButton(VivaNetEntity, ButtonEntity):
@@ -66,3 +71,16 @@ class VivaNetButton(VivaNetEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.coordinator.async_media(self._address, **self.entity_description.controls)
+
+
+class VivaNetAllPowerButton(VivaNetGeneralEntity, ButtonEntity):
+    """Turn every device on (or off), whatever its state is now."""
+
+    def __init__(self, coordinator, on: bool) -> None:
+        key = "all_on" if on else "all_off"
+        super().__init__(coordinator, key)
+        self._attr_translation_key = key
+        self._on = on
+
+    async def async_press(self) -> None:
+        await self._async_power(self._on)

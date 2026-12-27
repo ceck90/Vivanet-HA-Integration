@@ -20,6 +20,7 @@ from . import VivaNetConfigEntry
 from . import protocol as p
 from .const import CONF_DOMUS
 from .entity import VivaNetEntity
+from .general import VivaNetGeneralEntity
 
 PARALLEL_UPDATES = 1
 
@@ -155,6 +156,8 @@ async def async_setup_entry(
         entities += [VivaNetNumber(coordinator, dev, desc) for desc in NUMBERS]
         if dev.get(CONF_DOMUS):
             entities += [VivaNetDomusNumber(coordinator, dev, d) for d in DOMUS_NUMBERS]
+    if coordinator.devices:
+        entities.append(VivaNetAllVolume(coordinator))
     async_add_entities(entities)
 
 
@@ -198,3 +201,23 @@ class VivaNetDomusNumber(VivaNetEntity, NumberEntity):
         await self.coordinator.async_set_domus(
             self._address, **{self.entity_description.field: value}
         )
+
+
+class VivaNetAllVolume(VivaNetGeneralEntity, NumberEntity):
+    """The same volume for every device; shows the average."""
+
+    _attr_translation_key = "all_volume"
+    _attr_native_min_value = 0
+    _attr_native_max_value = 50
+    _attr_native_step = 1
+    _attr_mode = NumberMode.SLIDER
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "all_volume")
+
+    @property
+    def native_value(self) -> int | None:
+        return self._volume
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self._async_volume(int(value))

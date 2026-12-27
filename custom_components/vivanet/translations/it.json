@@ -186,6 +186,9 @@
       },
       "spare_temp_2": {
         "name": "Temperatura ausiliaria 2"
+      },
+      "all_volume": {
+        "name": "Volume generale"
       }
     },
     "button": {
@@ -212,6 +215,12 @@
       },
       "preset_6": {
         "name": "Memoria 6"
+      },
+      "all_on": {
+        "name": "Accendi tutto"
+      },
+      "all_off": {
+        "name": "Spegni tutto"
       }
     },
     "sensor": {
@@ -295,16 +304,27 @@
       },
       "output_4": {
         "name": "Uscita ausiliaria 4"
+      },
+      "all_mute": {
+        "name": "Muto generale"
       }
     },
     "text": {
       "message": {
         "name": "Messaggio"
+      },
+      "all_message": {
+        "name": "Messaggio a tutti"
       }
     },
     "media_player": {
       "all_devices": {
         "name": "Tutti i dispositivi"
+      }
+    },
+    "select": {
+      "all_source": {
+        "name": "Sorgente generale"
       }
     }
   },

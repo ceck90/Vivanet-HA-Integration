@@ -186,6 +186,9 @@
       },
       "spare_temp_2": {
         "name": "Spare temperature 2"
+      },
+      "all_volume": {
+        "name": "General volume"
       }
     },
     "button": {
@@ -212,6 +215,12 @@
       },
       "preset_6": {
         "name": "Preset 6"
+      },
+      "all_on": {
+        "name": "Turn everything on"
+      },
+      "all_off": {
+        "name": "Turn everything off"
       }
     },
     "sensor": {
@@ -295,16 +304,27 @@
       },
       "output_4": {
         "name": "Spare output 4"
+      },
+      "all_mute": {
+        "name": "General mute"
       }
     },
     "text": {
       "message": {
         "name": "Message"
+      },
+      "all_message": {
+        "name": "Message to all"
       }
     },
     "media_player": {
       "all_devices": {
         "name": "All devices"
+      }
+    },
+    "select": {
+      "all_source": {
+        "name": "General source"
       }
     }
   },

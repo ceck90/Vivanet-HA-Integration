@@ -178,6 +178,9 @@ QUERY and WRITE, i.e. on every poll.
 Every bus with at least one device has a media player **All devices** (on the bus device): on/off,
 volume, mute and source for all the devices at once, with a single broadcast frame (address 254).
 
+- The same commands also exist as single entities, for dashboards and automations: buttons
+  **Turn everything on / off**, number **General volume** (0-50), switch **General mute**, select
+  **General source** and, on V3, text **Message to all**.
 - The state is *on* if any device is on; the volume shown is the average.
 - The protocol keeps volume and mute in the same byte, so **volume and mute give every device the
   same level**.

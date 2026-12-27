@@ -13,6 +13,7 @@ from . import VivaNetConfigEntry
 from .const import CONF_DOMUS
 from .coordinator import DeviceData
 from .entity import VivaNetEntity
+from .general import VivaNetGeneralEntity
 
 PARALLEL_UPDATES = 1
 
@@ -52,6 +53,8 @@ async def async_setup_entry(
         if dev.get(CONF_DOMUS)
         for d in DOMUS_SWITCHES
     )
+    if coordinator.devices:
+        async_add_entities([VivaNetAllMute(coordinator)])
 
 
 class VivaNetDomusSwitch(VivaNetEntity, SwitchEntity):
@@ -83,3 +86,22 @@ class VivaNetDomusSwitch(VivaNetEntity, SwitchEntity):
         await self.coordinator.async_set_domus(
             self._address, **{self.entity_description.field: False}
         )
+
+
+class VivaNetAllMute(VivaNetGeneralEntity, SwitchEntity):
+    """Mute every device; on only if all of them are muted."""
+
+    _attr_translation_key = "all_mute"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "all_mute")
+
+    @property
+    def is_on(self) -> bool | None:
+        return self._muted
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._async_mute(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._async_mute(False)

@@ -1229,3 +1229,39 @@ async def test_general_commands_are_broadcast(hass: HomeAssistant):
     finally:
         assert await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()
+
+
+async def test_general_entities_broadcast(hass: HomeAssistant):
+    s1, s2 = FakeSlave(1), FakeSlave(2)
+    s1.volume, s2.volume = 10, 30
+    entry, fake, patcher = await _setup(hass, [dev(1, "Soggiorno"), dev(2, "Cucina")], [s1, s2])
+
+    async def call(domain, service, entity, **data):
+        fake.sent.clear()
+        await hass.services.async_call(
+            domain, service, {"entity_id": f"{domain}.vivanet_{entity}", **data}, blocking=True
+        )
+        await hass.async_block_till_done()
+        sent = [f for f in fake.sent if f.cmd in (p.CMD_WRITE, p.CMD_GP_STRING)]
+        assert [f.dest for f in sent] == [p.BROADCAST_ADDRESS]
+
+    try:
+        assert hass.states.get("number.vivanet_general_volume").state == "20"
+        await call("button", "press", "turn_everything_on")
+        assert s1.power and s2.power
+        await call("number", "set_value", "general_volume", value=15)
+        assert s1.volume == s2.volume == 15
+        await call("switch", "turn_on", "general_mute")
+        assert s1.muted and s2.muted
+        assert hass.states.get("switch.vivanet_general_mute").state == "on"
+        await call("switch", "turn_off", "general_mute")
+        assert not s1.muted and s1.volume == 15
+        await call("select", "select_option", "general_source", option="AUX 1")
+        assert s1.source == s2.source == 9
+        assert hass.states.get("select.vivanet_general_source").state == "AUX 1"
+        await call("text", "set_value", "message_to_all", value="Cena")
+        await call("button", "press", "turn_everything_off")
+        assert not s1.power and not s2.power
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
