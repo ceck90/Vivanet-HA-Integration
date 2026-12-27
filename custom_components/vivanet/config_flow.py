@@ -7,6 +7,7 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.config_entries import (
+    SOURCE_RECONFIGURE,
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
@@ -110,6 +111,18 @@ class VivaNetConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return self.async_show_menu(step_id="user", menu_options=["serial", "tcp"])
 
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the serial port or the gateway of a bus, or switch between the two."""
+        return self.async_show_menu(step_id="reconfigure", menu_options=["serial", "tcp"])
+
+    def _current_data(self) -> dict[str, Any]:
+        """Data of the entry being reconfigured, to prefill the forms."""
+        if self.source != SOURCE_RECONFIGURE:
+            return {}
+        return dict(self._get_reconfigure_entry().data)
+
     async def async_step_serial(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -118,21 +131,22 @@ class VivaNetConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_CONNECTION: CONNECTION_SERIAL,
                 CONF_SERIAL_PORT: user_input[CONF_SERIAL_PORT].strip(),
             }
-            return await self.async_step_bus()
+            return await self._async_connection_done()
         ports = await self.hass.async_add_executor_job(_list_serial_ports)
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_SERIAL_PORT): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=ports,
+                        custom_value=True,
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                    )
+                )
+            }
+        )
         return self.async_show_form(
             step_id="serial",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_SERIAL_PORT): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=ports,
-                            custom_value=True,
-                            mode=selector.SelectSelectorMode.DROPDOWN,
-                        )
-                    )
-                }
-            ),
+            data_schema=self.add_suggested_values_to_schema(schema, self._current_data()),
         )
 
     async def async_step_tcp(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -142,18 +156,40 @@ class VivaNetConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_HOST: user_input[CONF_HOST].strip(),
                 CONF_PORT: int(user_input[CONF_PORT]),
             }
-            return await self.async_step_bus()
+            return await self._async_connection_done()
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_HOST): str,
+                vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(
+                    vol.Coerce(int), vol.Range(min=1, max=65535)
+                ),
+            }
+        )
         return self.async_show_form(
             step_id="tcp",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_HOST): str,
-                    vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(
-                        vol.Coerce(int), vol.Range(min=1, max=65535)
-                    ),
-                }
-            ),
+            data_schema=self.add_suggested_values_to_schema(schema, self._current_data()),
         )
+
+    async def _async_connection_done(self) -> ConfigFlowResult:
+        """A new bus goes on to its settings; an existing one is checked and updated."""
+        if self.source != SOURCE_RECONFIGURE:
+            return await self.async_step_bus()
+        entry = self._get_reconfigure_entry()
+        unique = self._unique_id(self._data)
+        other = self.hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, unique)
+        if other is not None and other.entry_id != entry.entry_id:
+            return self.async_abort(reason="already_configured")
+        # Same link: it is in use by the running entry (many gateways accept one client
+        # only), so there is nothing to try and nothing to change.
+        if self._data.items() <= entry.data.items():
+            return self.async_abort(reason="reconfigure_successful")
+        return await self._async_check_and_finish()
+
+    @staticmethod
+    def _unique_id(data: dict[str, Any]) -> str:
+        if data[CONF_CONNECTION] == CONNECTION_SERIAL:
+            return data[CONF_SERIAL_PORT]
+        return f"{data[CONF_HOST]}:{data[CONF_PORT]}"
 
     async def async_step_bus(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         if user_input is not None:
@@ -162,17 +198,12 @@ class VivaNetConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_PROTOCOL_VERSION: int(user_input[CONF_PROTOCOL_VERSION]),
                 CONF_SERVER_ADDRESS: int(user_input[CONF_SERVER_ADDRESS]),
             }
-            unique = (
-                data[CONF_SERIAL_PORT]
-                if data[CONF_CONNECTION] == CONNECTION_SERIAL
-                else f"{data[CONF_HOST]}:{data[CONF_PORT]}"
-            )
-            await self.async_set_unique_id(unique)
+            await self.async_set_unique_id(self._unique_id(data))
             self._abort_if_unique_id_configured()
 
             self._data = data
             self._pending_title = user_input[CONF_NAME]
-            return await self._async_check_and_create()
+            return await self._async_check_and_finish()
 
         return self.async_show_form(
             step_id="bus",
@@ -197,8 +228,9 @@ class VivaNetConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
         )
 
-
-    def _create_entry(self) -> ConfigFlowResult:
+    def _finish(self) -> ConfigFlowResult:
+        if self.source == SOURCE_RECONFIGURE:
+            return self._update_entry()
         return self.async_create_entry(
             title=self._pending_title,
             data=self._data,
@@ -210,7 +242,21 @@ class VivaNetConfigFlow(ConfigFlow, domain=DOMAIN):
             },
         )
 
-    async def _async_check_and_create(self) -> ConfigFlowResult:
+    def _update_entry(self) -> ConfigFlowResult:
+        """Replace the connection, keeping the bus settings, devices and entities."""
+        entry = self._get_reconfigure_entry()
+        kept = {
+            key: entry.data[key] for key in (CONF_PROTOCOL_VERSION, CONF_SERVER_ADDRESS)
+        }
+        result = self.async_update_and_abort(
+            entry, unique_id=self._unique_id(self._data), data={**kept, **self._data}
+        )
+        # a loaded entry is reloaded by its update listener
+        if not entry.update_listeners:
+            self.hass.config_entries.async_schedule_reload(entry.entry_id)
+        return result
+
+    async def _async_check_and_finish(self) -> ConfigFlowResult:
         """Try the link once; when it is down let the user retry or save anyway."""
         bus = VivaNetBus(build_transport(self._data))
         try:
@@ -220,7 +266,7 @@ class VivaNetConfigFlow(ConfigFlow, domain=DOMAIN):
             self._pending_error = str(err)
             return await self.async_step_offline()
         await bus.close()
-        return self._create_entry()
+        return self._finish()
 
     async def async_step_offline(
         self, user_input: dict[str, Any] | None = None
@@ -232,13 +278,13 @@ class VivaNetConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_retry(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return await self._async_check_and_create()
+        return await self._async_check_and_finish()
 
     async def async_step_save_offline(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Save the bus although it is unreachable; the integration keeps retrying."""
-        return self._create_entry()
+        return self._finish()
 
 
 class VivaNetOptionsFlow(OptionsFlow):

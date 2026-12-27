@@ -997,3 +997,67 @@ async def test_message_text_entity_sends_a_popup(hass: HomeAssistant):
     finally:
         assert await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()
+
+
+async def _reconfigure(hass, entry, step, user_input):
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["type"] is FlowResultType.MENU and result["step_id"] == "reconfigure"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": step}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input)
+    await hass.async_block_till_done()
+    return result
+
+
+async def test_reconfigure_switches_connection_and_keeps_the_bus(hass: HomeAssistant):
+    entry, fake, patcher = await _setup(hass, [dev(1, "Soggiorno")], [FakeSlave(1)])
+    try:
+        with patch("custom_components.vivanet.config_flow.build_transport", return_value=fake):
+            result = await _reconfigure(hass, entry, "tcp", {"host": "192.0.2.77", "port": 502})
+            assert result["reason"] == "reconfigure_successful"
+            assert entry.data == {**DATA, "host": "192.0.2.77", "port": 502}
+            assert entry.unique_id == "192.0.2.77:502"
+
+            result = await _reconfigure(hass, entry, "serial", {"serial_port": "/dev/ttyUSB0"})
+            assert result["reason"] == "reconfigure_successful"
+        assert entry.data == {
+            CONF_CONNECTION: "serial",
+            "serial_port": "/dev/ttyUSB0",
+            CONF_PROTOCOL_VERSION: 3,
+            CONF_SERVER_ADDRESS: 0,
+        }
+        assert entry.unique_id == "/dev/ttyUSB0"
+        assert entry.state is ConfigEntryState.LOADED
+        assert hass.states.get("media_player.soggiorno").state == "off"
+    finally:
+        patcher.stop()
+
+
+async def test_reconfigure_offline_and_duplicate(hass: HomeAssistant):
+    entry, fake, patcher = await _setup(hass, [], [])
+    MockConfigEntry(domain=DOMAIN, data=DATA, unique_id="192.0.2.99:8899").add_to_hass(hass)
+    down = FakeBus(3, [])
+    down.error_cls = HaTransportError
+    down.offline = True
+    try:
+        with patch("custom_components.vivanet.config_flow.build_transport", return_value=down):
+            # the unchanged connection is not opened a second time
+            result = await _reconfigure(hass, entry, "tcp", {"host": DATA["host"], "port": 8899})
+            assert result["reason"] == "reconfigure_successful"
+
+            result = await _reconfigure(hass, entry, "tcp", {"host": "192.0.2.99", "port": 8899})
+            assert result["reason"] == "already_configured"
+
+            result = await _reconfigure(hass, entry, "tcp", {"host": "192.0.2.88", "port": 8899})
+            assert result["step_id"] == "offline"
+            assert entry.data["host"] == DATA["host"]  # nothing saved yet
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"], {"next_step_id": "save_offline"}
+            )
+            await hass.async_block_till_done()
+        assert result["reason"] == "reconfigure_successful"
+        assert entry.data["host"] == "192.0.2.88"
+        assert entry.unique_id == "192.0.2.88:8899"
+    finally:
+        patcher.stop()

@@ -44,13 +44,22 @@
           "retry": "Riprova",
           "save_offline": "Salva comunque"
         }
+      },
+      "reconfigure": {
+        "title": "Cambia collegamento",
+        "description": "Come è collegato ora il bus RS485? Dispositivi, impostazioni ed entità restano invariati.",
+        "menu_options": {
+          "serial": "Adattatore USB / seriale RS485",
+          "tcp": "Gateway RS485-Ethernet (TCP)"
+        }
       }
     },
     "error": {
       "cannot_connect": "Impossibile aprire la connessione al bus."
     },
     "abort": {
-      "already_configured": "Questo bus è già configurato."
+      "already_configured": "Questo bus è già configurato.",
+      "reconfigure_successful": "Il collegamento è stato aggiornato."
     }
   },
   "options": {

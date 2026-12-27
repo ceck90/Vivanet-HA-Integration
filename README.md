@@ -55,6 +55,9 @@ Two options, equivalent for the integration:
    any device). If the bus cannot be reached, you can **try again** or **save anyway**: the
    integration keeps retrying in the background and the devices show as unavailable until the bus
    answers, so you can set everything up before the wiring is done.
+   To change the serial port or the gateway address later (or to switch between serial and TCP),
+   open the menu (⋮) of the bus entry and choose *Reconfigure*: devices, settings, entities and their
+   history are kept. A new connection that does not answer can be retried or saved anyway.
 2. Open *Configure* on the bus entry:
    - **Scan the bus for devices**: queries a range of addresses (~0.15 s each) and adds the ones
      that answer.
