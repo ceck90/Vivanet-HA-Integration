@@ -81,8 +81,7 @@
           "address": "Indirizzo sul bus (1-127)",
           "name": "Nome",
           "model": "Modello",
-          "domus": "Ha un room controller (Domus): temperatura / umidità / setpoint (solo protocollo V3)",
-          "ca20_mode": "Collegato a una matrice CA20/21 (abilita gli ingressi come sorgenti)"
+          "domus": "Ha un room controller (Domus): temperatura / umidità / setpoint (solo protocollo V3)"
         }
       },
       "scan": {
@@ -128,8 +127,7 @@
         "data": {
           "name": "Nome",
           "model": "Modello",
-          "domus": "Ha un room controller (Domus): temperatura / umidità / setpoint (solo protocollo V3)",
-          "ca20_mode": "Collegato a una matrice CA20/21 (abilita gli ingressi come sorgenti)"
+          "domus": "Ha un room controller (Domus): temperatura / umidità / setpoint (solo protocollo V3)"
         }
       },
       "domus_links": {

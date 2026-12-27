@@ -37,7 +37,6 @@ CONF_ADDRESS = "address"
 CONF_NAME = "name"
 CONF_MODEL = "model"
 CONF_DOMUS = "domus"
-CONF_CA20 = "ca20_mode"
 #: Domus value -> source entity whose state Home Assistant sends to the device
 CONF_LINKS = "links"
 
@@ -116,5 +115,4 @@ def new_device_entry(address: int) -> dict[str, object]:
         CONF_NAME: default_device_name(address),
         CONF_MODEL: MODEL_FREENET,
         CONF_DOMUS: False,
-        CONF_CA20: False,
     }

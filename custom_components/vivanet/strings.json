@@ -81,8 +81,7 @@
           "address": "Bus address (1-127)",
           "name": "Name",
           "model": "Model",
-          "domus": "Has a room controller (Domus): temperature / humidity / set point (protocol V3 only)",
-          "ca20_mode": "Connected to a CA20/21 matrix (enables its inputs as sources)"
+          "domus": "Has a room controller (Domus): temperature / humidity / set point (protocol V3 only)"
         }
       },
       "scan": {
@@ -128,8 +127,7 @@
         "data": {
           "name": "Name",
           "model": "Model",
-          "domus": "Has a room controller (Domus): temperature / humidity / set point (protocol V3 only)",
-          "ca20_mode": "Connected to a CA20/21 matrix (enables its inputs as sources)"
+          "domus": "Has a room controller (Domus): temperature / humidity / set point (protocol V3 only)"
         }
       },
       "domus_links": {

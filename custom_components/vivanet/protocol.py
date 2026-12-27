@@ -79,6 +79,7 @@ SOURCES: dict[int, str] = {
     15: "AUX 2",
     18: "DAB/DAB+ Radio",
 }
+#: inputs of the CA20/21 matrix, no longer used: shown if a device reports one, never offered
 CA20_SOURCES = frozenset(range(2, 9))
 FREE_MK4_HIDDEN_SOURCES = frozenset({10, 11, 12, 13})
 RADIO_SOURCES = frozenset({1, 18})

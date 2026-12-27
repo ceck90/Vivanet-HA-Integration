@@ -11,14 +11,13 @@ from typing import Any
 from homeassistant.exceptions import ServiceValidationError
 
 from . import protocol as p
-from .const import CONF_CA20, CONF_MODEL, MODEL_FREE_MK4
+from .const import CONF_MODEL, MODEL_FREE_MK4
 from .coordinator import VivaNetCoordinator
 from .entity import VivaNetBusEntity
 
 
 def device_sources(device: dict[str, Any]) -> tuple[dict[int, str], frozenset[int]]:
     """The sources a device offers, and those its model does not have."""
-    ca20 = bool(device.get(CONF_CA20))
     hidden = (
         p.FREE_MK4_HIDDEN_SOURCES
         if device.get(CONF_MODEL) == MODEL_FREE_MK4
@@ -27,7 +26,7 @@ def device_sources(device: dict[str, Any]) -> tuple[dict[int, str], frozenset[in
     sources = {
         sid: name
         for sid, name in p.SOURCES.items()
-        if sid not in hidden and (ca20 or sid not in p.CA20_SOURCES)
+        if sid not in hidden and sid not in p.CA20_SOURCES
     }
     return sources, hidden
 

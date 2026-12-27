@@ -62,8 +62,7 @@ Two options, equivalent for the integration:
    - **Scan the bus for devices**: queries a range of addresses (~0.15 s each) and adds the ones
      that answer.
    - **Add a device by address**: bus address, a **name of your own** (required, unique on the bus),
-     model and two options: *Room controller (Domus)* (enables room temperature/humidity/set point) and *CA20/21*
-     (enables the matrix inputs as sources). **FREE MK4** hides Mic Input, Mic Output, Bus Mic Call
+     model and the option *Room controller (Domus)* (enables room temperature/humidity/set point). **FREE MK4** hides Mic Input, Mic Output, Bus Mic Call
      and USB MP3. The device does not need to be online: an unreachable
      device is simply shown as unavailable until it answers.
    - **Rename or edit a device**: pick it from the list (devices that still have the default name are

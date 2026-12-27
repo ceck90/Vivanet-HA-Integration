@@ -26,7 +26,6 @@ from custom_components.vivanet.transport import TransportError as HaTransportErr
 from custom_components.vivanet.const import (
     CONF_ADDRESS,
     CONF_AUTO_DISCOVERY,
-    CONF_CA20,
     CONF_CONNECTION,
     CONF_DEVICES,
     CONF_DOMUS,
@@ -57,7 +56,6 @@ def dev(address, name, domus=False):
         CONF_NAME: name,
         CONF_MODEL: "FREENET MK3",
         CONF_DOMUS: domus,
-        CONF_CA20: False,
     }
 
 
@@ -445,7 +443,7 @@ async def test_options_flow_scan_add_remove(hass: HomeAssistant):
         assert result["step_id"] == "edit_device_details"
         result = await hass.config_entries.options.async_configure(
             result["flow_id"],
-            {"name": "Studio", "model": "FREESource MK3", "domus": True, "ca20_mode": False},
+            {"name": "Studio", "model": "FREESource MK3", "domus": True},
         )
         assert result["step_id"] == "domus_links"  # a Domus can be linked to entities
         result = await hass.config_entries.options.async_configure(result["flow_id"], {})
@@ -679,7 +677,7 @@ async def test_add_device_by_address_with_custom_name(hass: HomeAssistant):
     """Nodes can be added by hand even while they are offline; the name is mandatory."""
     entry, _, patcher = await _setup(hass, [dev(1, "Soggiorno")], [FakeSlave(1)])
     try:
-        form = {"model": "FREENET MK3", "domus": False, "ca20_mode": False}
+        form = {"model": "FREENET MK3", "domus": False}
 
         # an existing address, an empty name and a name already taken are rejected
         result = await _options(hass, entry, "add_device", {"address": 1, "name": "Altro", **form})
@@ -1262,6 +1260,20 @@ async def test_general_entities_broadcast(hass: HomeAssistant):
         await call("text", "set_value", "message_to_all", value="Cena")
         await call("button", "press", "turn_everything_off")
         assert not s1.power and not s2.power
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_ca20_inputs_are_shown_but_not_offered(hass: HomeAssistant):
+    s1 = FakeSlave(1)
+    s1.power, s1.source = True, 7
+    # an entry saved by an older version still has the option
+    entry, _, patcher = await _setup(hass, [{**dev(1, "Soggiorno"), "ca20_mode": True}], [s1])
+    try:
+        attrs = hass.states.get("media_player.soggiorno").attributes
+        assert attrs["source"] == "CA20/21 Input 6"
+        assert not any(name.startswith("CA20") for name in attrs["source_list"])
     finally:
         assert await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()

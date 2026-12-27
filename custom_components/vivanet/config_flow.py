@@ -22,7 +22,6 @@ from .bus import BusConnectionError, VivaNetBus, VivaNetError
 from .const import (
     CONF_ADDRESS,
     CONF_AUTO_DISCOVERY,
-    CONF_CA20,
     CONF_CONNECTION,
     CONF_DEVICES,
     CONF_DOMUS,
@@ -359,7 +358,6 @@ class VivaNetOptionsFlow(OptionsFlow):
             CONF_NAME: name,
             CONF_MODEL: user_input[CONF_MODEL],
             CONF_DOMUS: self._v3 and user_input.get(CONF_DOMUS, False),
-            CONF_CA20: user_input.get(CONF_CA20, False),
         }
         # links to other entities only make sense with a Domus; keep them across edits
         if entry[CONF_DOMUS] and previous.get(CONF_LINKS):
@@ -435,7 +433,6 @@ class VivaNetOptionsFlow(OptionsFlow):
                 )
             ),
             vol.Optional(CONF_DOMUS, default=d.get(CONF_DOMUS, False)): bool,
-            vol.Optional(CONF_CA20, default=d.get(CONF_CA20, False)): bool,
         }
         if not v3:  # the room controller (Domus) is a protocol V3 feature
             fields = {k: v for k, v in fields.items() if str(k) != CONF_DOMUS}
