@@ -20,6 +20,8 @@ class FakeSlave:
         self.mid = 10
         self.source = 1
         self.fm_raw = 125  # 100.0 MHz
+        #: like the real devices: a WRITE is answered with the state from before it
+        self.stale_write_reply = False
         #: the 16 data bytes of the Domus command; the device measures nothing itself, so
         #: everything is 0 until the master writes it (only the set point has a default)
         self.domus = bytearray(16)
@@ -55,6 +57,7 @@ class FakeSlave:
         if cmd == p.CMD_QUERY:
             return cmd, self.status_payload()
         if cmd == p.CMD_WRITE:
+            before = self.status_payload()
             flag_h, flag_l = pl[0], pl[1]
             if flag_l & 1:
                 self.power = bool(pl[2])
@@ -70,7 +73,7 @@ class FakeSlave:
                 self.fm_raw = pl[11]
             if flag_h & 4:
                 self.mid = pl[12]
-            return cmd, self.status_payload()
+            return cmd, before if self.stale_write_reply else self.status_payload()
         if cmd == p.CMD_STRING_REQUEST:
             kind = pl[2]
             text = {1: self.station, 2: self.album, 3: self.track}.get(kind)

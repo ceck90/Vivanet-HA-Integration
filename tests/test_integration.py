@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -62,7 +63,9 @@ def dev(address, name, domus=False):
 
 @pytest.fixture(autouse=True)
 def _enable(enable_custom_integrations):
-    yield
+    # the simulated devices apply a write at once
+    with patch("custom_components.vivanet.coordinator.WRITE_SETTLE_SECONDS", 0):
+        yield
 
 
 async def _setup(hass: HomeAssistant, devices, slaves, offline=False, version=3, options=None):
@@ -279,7 +282,8 @@ async def test_radio_metadata_and_immediate_write_reply(hass: HomeAssistant, sou
         attrs = hass.states.get(entity_id).attributes
         assert attrs["source"] == "Bluetooth"
         assert not {"media_title", "media_album_name", "media_channel"} & attrs.keys()
-        assert [f.cmd for f in fake.sent] == [p.CMD_WRITE, p.CMD_WRITE]
+        # apart from the confirmation queries
+        assert [f.cmd for f in fake.sent if f.cmd != p.CMD_QUERY] == [p.CMD_WRITE, p.CMD_WRITE]
     finally:
         assert await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()
@@ -1144,6 +1148,27 @@ async def test_setpoint_is_synced_with_a_thermostat(hass: HomeAssistant):
         hass.states.async_set("climate.sala", "heat", {"temperature": 17.5})
         await hass.async_block_till_done()
         assert s1.setpoint == 17.5 and len(calls) == 1
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_state_follows_a_command_although_the_reply_is_stale(hass: HomeAssistant):
+    s1 = FakeSlave(1)
+    s1.stale_write_reply = True
+    entry, _, patcher = await _setup(hass, [dev(1, "Soggiorno")], [s1])
+    player = {"entity_id": "media_player.soggiorno"}
+    try:
+        with patch("custom_components.vivanet.coordinator.WRITE_SETTLE_SECONDS", 0.2):
+            await hass.services.async_call("media_player", "turn_on", player, blocking=True)
+            assert hass.states.get("media_player.soggiorno").state == "on"
+            s1.power = False  # a reply that is still old does not flip the state back
+            await _cycle(hass, entry)
+            assert hass.states.get("media_player.soggiorno").state == "on"
+            # after the settle time the confirmation query tells what the device did
+            await asyncio.sleep(0.4)
+            await hass.async_block_till_done()
+            assert hass.states.get("media_player.soggiorno").state == "off"
     finally:
         assert await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()

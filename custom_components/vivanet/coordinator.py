@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -35,6 +36,7 @@ from .const import (
     MAX_ADDRESS,
     MAX_DEVICES_PER_BUS,
     UNAVAILABLE_BACKOFF_CYCLES,
+    WRITE_SETTLE_SECONDS,
     new_device_entry,
 )
 
@@ -45,6 +47,26 @@ def _metadata_key(status: p.DeviceStatus | None) -> tuple[int, int | None] | Non
     if status is None or not status.power:
         return None
     return status.source, status.fm_raw if status.source == 1 else None
+
+
+def _status_with(status: p.DeviceStatus, written: dict[str, Any]) -> p.DeviceStatus:
+    """``status`` as it will be once the WRITE fields are applied."""
+    changes = dict(written)
+    if (raw := changes.pop("volume_with_mute", None)) is not None:
+        changes["volume"], changes["muted"] = raw & 0x7F, bool(raw & 0x80)
+    return replace(status, **changes)
+
+
+def _domus_with(domus: p.DomusStatus, written: dict[str, Any]) -> p.DomusStatus:
+    """``domus`` as it will be once the Domus values are applied."""
+    changes = dict(written)
+    outputs = list(domus.outputs)
+    for index in range(len(outputs)):
+        if (value := changes.pop(f"out{index + 1}", None)) is not None:
+            outputs[index] = bool(value)
+    if (humidity := changes.get("humidity")) is not None:
+        changes["humidity"] = round(humidity)
+    return replace(domus, outputs=tuple(outputs), **changes)
 
 
 @dataclass
@@ -91,6 +113,9 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
         self._by_address = {d[CONF_ADDRESS]: d for d in devices}
         self._state = {d[CONF_ADDRESS]: DeviceData(d[CONF_ADDRESS]) for d in devices}
         self._cycle = 0
+        #: values just written, shown over the replies until the device has applied them:
+        #: (address, is Domus) -> (deadline, fields)
+        self._pending: dict[tuple[int, bool], tuple[float, dict[str, Any]]] = {}
         self._interval = interval
         #: last link error (serial port / TCP gateway); None while the link works
         self.link_error: str | None = None
@@ -264,7 +289,7 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
 
     async def _poll_device(self, dev: dict[str, Any], state: DeviceData) -> None:
         address = state.address
-        status = await self.bus.query(address)
+        status = self._settled(address, await self.bus.query(address))
         state.apply_status(status)
 
         is_radio = status.source in p.RADIO_SOURCES
@@ -279,7 +304,7 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
 
         if dev.get(CONF_DOMUS):
             try:
-                state.domus = await self.bus.domus_query(address)
+                state.domus = self._settled(address, await self.bus.domus_query(address))
             except BusConnectionError:
                 raise
             except VivaNetError as err:
@@ -313,8 +338,10 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
         except VivaNetError as err:
             raise HomeAssistantError(f"VivaNET device {address}: {err}") from err
         state = self._state[address]
-        state.apply_status(status)
+        self._expect(address, False, fields)
+        state.apply_status(self._settled(address, status))
         self._publish_write(state)
+        self._confirm_later(address, domus=False)
 
     async def async_media(self, address: int, **controls: int) -> None:
         try:
@@ -330,8 +357,45 @@ class VivaNetCoordinator(DataUpdateCoordinator[dict[int, DeviceData]]):
         except VivaNetError as err:
             raise HomeAssistantError(f"VivaNET device {address}: {err}") from err
         state = self._state[address]
-        state.domus = domus
+        self._expect(address, True, values)
+        state.domus = self._settled(address, domus)
         self._publish_write(state)
+        self._confirm_later(address, domus=True)
+
+    def _expect(self, address: int, domus: bool, written: dict[str, Any]) -> None:
+        now = time.monotonic()
+        deadline, fields = self._pending.get((address, domus), (0.0, {}))
+        fields = {**(fields if now < deadline else {}), **written}
+        self._pending[(address, domus)] = (now + WRITE_SETTLE_SECONDS, fields)
+
+    def _settled(self, address: int, reply: Any) -> Any:
+        """A status or Domus reply, with the values the device has not applied yet."""
+        domus = isinstance(reply, p.DomusStatus)
+        deadline, written = self._pending.get((address, domus), (0.0, {}))
+        if time.monotonic() >= deadline:
+            return reply
+        return (_domus_with if domus else _status_with)(reply, written)
+
+    def _confirm_later(self, address: int, *, domus: bool) -> None:
+        """Ask the device what it did, without waiting for the next polling cycle."""
+
+        async def _confirm() -> None:
+            await asyncio.sleep(WRITE_SETTLE_SECONDS)
+            state = self._state[address]
+            try:
+                if domus:
+                    state.domus = self._settled(address, await self.bus.domus_query(address))
+                else:
+                    state.apply_status(self._settled(address, await self.bus.query(address)))
+            except VivaNetError as err:
+                _LOGGER.debug("Cannot confirm the write on %s: %s", address, err)
+                return
+            # not async_set_updated_data: that would postpone the next polling cycle
+            self.async_update_listeners()
+
+        self.config_entry.async_create_background_task(
+            self.hass, _confirm(), f"{DOMAIN} confirm {address}"
+        )
 
     def _publish_write(self, state: DeviceData) -> None:
         self._link_ok()

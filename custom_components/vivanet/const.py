@@ -75,6 +75,9 @@ DOMUS_LINK_FIELDS = (DOMUS_LINK_SETPOINT, *DOMUS_LINK_VALUE_FIELDS, *DOMUS_LINK_
 #: set points outside this range (°C) are "not set" and never copied to the other side
 SETPOINT_MIN = 5.0
 SETPOINT_MAX = 35.0
+#: a device answers a WRITE with its previous state and applies the change within ~0.3 s:
+#: meanwhile the written values are shown, then a query confirms what the device really did
+WRITE_SETTLE_SECONDS = 1.0
 #: while the serial port / gateway is unreachable, retry with a growing delay up to this
 LINK_RETRY_MAX_SECONDS = 60
 
