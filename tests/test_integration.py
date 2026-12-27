@@ -1265,14 +1265,14 @@ async def test_general_entities_broadcast(hass: HomeAssistant):
         patcher.stop()
 
 
-async def test_ca20_inputs_are_shown_but_not_offered(hass: HomeAssistant):
+async def test_ca20_inputs_are_gone(hass: HomeAssistant):
     s1 = FakeSlave(1)
     s1.power, s1.source = True, 7
     # an entry saved by an older version still has the option
     entry, _, patcher = await _setup(hass, [{**dev(1, "Soggiorno"), "ca20_mode": True}], [s1])
     try:
         attrs = hass.states.get("media_player.soggiorno").attributes
-        assert attrs["source"] == "CA20/21 Input 6"
+        assert attrs.get("source") is None  # a device may still report one
         assert not any(name.startswith("CA20") for name in attrs["source_list"])
     finally:
         assert await hass.config_entries.async_unload(entry.entry_id)

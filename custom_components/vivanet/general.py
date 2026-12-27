@@ -26,7 +26,7 @@ def device_sources(device: dict[str, Any]) -> tuple[dict[int, str], frozenset[in
     sources = {
         sid: name
         for sid, name in p.SOURCES.items()
-        if sid not in hidden and sid not in p.CA20_SOURCES
+        if sid not in hidden
     }
     return sources, hidden
 

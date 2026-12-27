@@ -60,16 +60,10 @@ STRING_LENGTHS = {
     STRING_TYPE_TRACK: 13,
 }
 
-#: Source channel numbers (document section 4).  Reserved ids are omitted.
+#: Source channel numbers (document section 4).  Reserved ids and the inputs of the CA20/21
+#: matrix (2-8), no longer used, are omitted.
 SOURCES: dict[int, str] = {
     1: "FM Radio",
-    2: "CA20/21 Input 1",
-    3: "CA20/21 Input 2",
-    4: "CA20/21 Input 3",
-    5: "CA20/21 Input 4",
-    6: "CA20/21 Input 5",
-    7: "CA20/21 Input 6",
-    8: "CA20/21 MP3",
     9: "AUX 1",
     10: "Bus Mic Call",
     11: "USB MP3",
@@ -79,8 +73,6 @@ SOURCES: dict[int, str] = {
     15: "AUX 2",
     18: "DAB/DAB+ Radio",
 }
-#: inputs of the CA20/21 matrix, no longer used: shown if a device reports one, never offered
-CA20_SOURCES = frozenset(range(2, 9))
 FREE_MK4_HIDDEN_SOURCES = frozenset({10, 11, 12, 13})
 RADIO_SOURCES = frozenset({1, 18})
 PLAYER_SOURCES = frozenset({11, 14})
