@@ -92,6 +92,7 @@ BUS_STATUSES = [
     BUS_STATUS_OFFLINE,
 ]
 
+ATTR_BROADCAST = "broadcast"
 ATTR_PRIORITY = "priority"
 ATTR_MESSAGE = "message"
 ATTR_PRESET = "preset"

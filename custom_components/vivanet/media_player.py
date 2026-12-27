@@ -19,6 +19,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from . import VivaNetConfigEntry
 from . import protocol as p
 from .const import (
+    ATTR_BROADCAST,
     ATTR_MESSAGE,
     ATTR_PRESET,
     ATTR_PRIORITY,
@@ -56,6 +57,7 @@ async def async_setup_entry(
             vol.Optional(ATTR_PRIORITY, default=p.GP_PRIO_STANDBY): vol.All(
                 vol.Coerce(int), vol.Range(min=0, max=255)
             ),
+            vol.Optional(ATTR_BROADCAST, default=False): cv.boolean,
         },
         "async_send_message",
     )
@@ -216,9 +218,10 @@ class VivaNetMediaPlayer(VivaNetEntity, MediaPlayerEntity):
             )
         await self.coordinator.async_media(self._address, memory=preset)
 
-    async def async_send_message(self, message: str, priority: int) -> None:
-        """Entity service: show a text on the device display."""
-        await self.coordinator.async_send_message(self._address, priority, message)
+    async def async_send_message(self, message: str, priority: int, broadcast: bool) -> None:
+        """Entity service: show a text on the device display, or on all of the bus."""
+        address = p.BROADCAST_ADDRESS if broadcast else self._address
+        await self.coordinator.async_send_message(address, priority, message)
 
 
 class VivaNetAllMediaPlayer(VivaNetBusEntity, MediaPlayerEntity):
@@ -307,5 +310,6 @@ class VivaNetAllMediaPlayer(VivaNetBusEntity, MediaPlayerEntity):
     async def async_recall_radio_preset(self, preset: int) -> None:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="single_device_only")
 
-    async def async_send_message(self, message: str, priority: int) -> None:
-        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="single_device_only")
+    async def async_send_message(self, message: str, priority: int, broadcast: bool) -> None:
+        """A message to "All devices" is a broadcast, with or without the flag."""
+        await self.coordinator.async_send_message(p.BROADCAST_ADDRESS, priority, message)

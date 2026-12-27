@@ -1211,8 +1211,21 @@ async def test_general_commands_are_broadcast(hass: HomeAssistant):
 
         with pytest.raises(ServiceValidationError):
             await hass.services.async_call(
-                DOMAIN, "send_message", {"entity_id": everything, "message": "x"}, blocking=True
+                DOMAIN, "recall_radio_preset", {"entity_id": everything, "preset": 1}, blocking=True
             )
+
+        # text messages: broadcast from "All devices", or with the flag on any device
+        for data, dest in (
+            ({"entity_id": everything}, p.BROADCAST_ADDRESS),
+            ({"entity_id": "media_player.cucina", "broadcast": True}, p.BROADCAST_ADDRESS),
+            ({"entity_id": "media_player.cucina"}, 2),
+        ):
+            fake.sent.clear()
+            await hass.services.async_call(
+                DOMAIN, "send_message", {**data, "message": "Cena"}, blocking=True
+            )
+            sent = [f for f in fake.sent if f.cmd == p.CMD_GP_STRING]
+            assert [(f.dest, f.response_requested) for f in sent] == [(dest, False)]
     finally:
         assert await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()

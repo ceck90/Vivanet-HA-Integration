@@ -330,6 +330,10 @@
         "priority": {
           "name": "Priority",
           "description": "0 = standby screen only, 1 = pop-up, 2 = pop-up with higher priority."
+        },
+        "broadcast": {
+          "name": "Broadcast",
+          "description": "Show the message on every device of the bus, with a single frame."
         }
       }
     }

@@ -330,6 +330,10 @@
         "priority": {
           "name": "Priorità",
           "description": "0 = solo schermata di standby, 1 = pop-up, 2 = pop-up con priorità maggiore."
+        },
+        "broadcast": {
+          "name": "Broadcast",
+          "description": "Mostra il messaggio su tutti i dispositivi del bus, con un solo invio."
         }
       }
     }

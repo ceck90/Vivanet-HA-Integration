@@ -29,3 +29,7 @@ send_message:
           min: 0
           max: 255
           mode: box
+    broadcast:
+      default: false
+      selector:
+        boolean:

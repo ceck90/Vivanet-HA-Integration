@@ -182,6 +182,8 @@ volume, mute and source for all the devices at once, with a single broadcast fra
 - The protocol keeps volume and mute in the same byte, so **volume and mute give every device the
   same level**.
 - The source list contains only the sources that every device has.
+- `vivanet.send_message` sends a text to every device when the target is **All devices**, or with
+  `broadcast: true` on any device of the bus.
 - Devices do not answer a broadcast: the new values are shown at once and then each device is queried.
 
 ## Automatic discovery
