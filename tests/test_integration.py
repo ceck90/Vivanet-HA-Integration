@@ -12,8 +12,13 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+    async_mock_service,
+)
 
 from custom_components.vivanet import protocol as p
 from custom_components.vivanet.transport import TransportError as HaTransportError
@@ -825,6 +830,7 @@ async def test_domus_links_step_saves_and_keeps_links(hass: HomeAssistant):
         )
         assert result["step_id"] == "domus_links"
         assert {str(k) for k in result["data_schema"].schema} == {
+            "setpoint",
             "room_temp",
             "humidity",
             "dew_point",
@@ -1060,4 +1066,84 @@ async def test_reconfigure_offline_and_duplicate(hass: HomeAssistant):
         assert entry.data["host"] == "192.0.2.88"
         assert entry.unique_id == "192.0.2.88:8899"
     finally:
+        patcher.stop()
+
+
+async def _cycle(hass, entry):
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+
+async def test_setpoint_is_synced_both_ways(hass: HomeAssistant):
+    assert await async_setup_component(
+        hass, "input_number", {"input_number": {"sala": {"min": 0, "max": 40, "initial": 19}}}
+    )
+    domus = {**dev(1, "Soggiorno", domus=True), "links": {"setpoint": "input_number.sala"}}
+    s1 = FakeSlave(1)
+    entry, fake, patcher = await _setup(hass, [domus], [s1])
+    try:
+        await hass.async_block_till_done()
+        assert s1.setpoint == 19  # at start the entity wins over the device (21.5)
+
+        s1.setpoint = 22.5  # changed on the device
+        await _cycle(hass, entry)
+        assert float(hass.states.get("input_number.sala").state) == 22.5
+
+        await hass.services.async_call(
+            "input_number",
+            "set_value",
+            {"entity_id": "input_number.sala", "value": 18.5},
+            blocking=True,
+        )
+        await hass.async_block_till_done()
+        assert s1.setpoint == 18.5
+
+        s1.setpoint = 0  # not set: never copied, the entity value is sent again
+        await _cycle(hass, entry)
+        assert s1.setpoint == 18.5
+        assert float(hass.states.get("input_number.sala").state) == 18.5
+
+        # offline: the entity changes, the device too; when it is back the entity wins
+        fake.slaves.clear()
+        await _cycle(hass, entry)
+        await _cycle(hass, entry)
+        await hass.services.async_call(
+            "input_number",
+            "set_value",
+            {"entity_id": "input_number.sala", "value": 20},
+            blocking=True,
+        )
+        s1.setpoint = 25
+        fake.slaves[1] = s1
+        await _cycle(hass, entry)
+        assert s1.setpoint == 20
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        patcher.stop()
+
+
+async def test_setpoint_is_synced_with_a_thermostat(hass: HomeAssistant):
+    hass.states.async_set("climate.sala", "heat", {"temperature": 20.0})
+    domus = {**dev(1, "Soggiorno", domus=True), "links": {"setpoint": "climate.sala"}}
+    s1 = FakeSlave(1)
+    entry, _, patcher = await _setup(hass, [domus], [s1])
+    # after the setup, which registers the real climate services
+    calls = async_mock_service(hass, "climate", "set_temperature")
+    try:
+        await hass.async_block_till_done()
+        assert s1.setpoint == 20 and not calls
+
+        s1.setpoint = 23
+        await _cycle(hass, entry)
+        await _cycle(hass, entry)  # a slow thermostat is not overwritten with its old value
+        assert [c.data["temperature"] for c in calls] == [23]
+        assert s1.setpoint == 23
+
+        hass.states.async_set("climate.sala", "heat", {"temperature": 23.0})
+        await hass.async_block_till_done()
+        hass.states.async_set("climate.sala", "heat", {"temperature": 17.5})
+        await hass.async_block_till_done()
+        assert s1.setpoint == 17.5 and len(calls) == 1
+    finally:
+        assert await hass.config_entries.async_unload(entry.entry_id)
         patcher.stop()

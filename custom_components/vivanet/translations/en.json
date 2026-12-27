@@ -134,8 +134,9 @@
       },
       "domus_links": {
         "title": "Room controller values for \"{name}\"",
-        "description": "The room controller (Domus) at address {address} does not measure or switch anything itself: Home Assistant sends these values. Pick the entity that provides each one, or leave it empty to send nothing. A value is sent when the entity changes, every 5 minutes and when the device comes back online. Temperatures are converted to °C; On/Off fields follow on/off states. Until a value is sent, the device reports 0 (off).",
+        "description": "The room controller (Domus) at address {address} does not measure or switch anything itself: Home Assistant sends these values. Pick the entity that provides each one, or leave it empty to send nothing. A value is sent when the entity changes, every 5 minutes and when the device comes back online. Temperatures are converted to °C; On/Off fields follow on/off states. Until a value is sent, the device reports 0 (off). The set point works both ways: a change on the device is written to the linked entity (climate or number) and the other way round; at start and when the device comes back online the entity wins.",
         "data": {
+          "setpoint": "Set point (both ways)",
           "room_temp": "Room temperature",
           "humidity": "Room humidity",
           "dew_point": "Dew point",

@@ -69,7 +69,12 @@ DOMUS_PUSH_SECONDS = 30  # linked Domus values are re-sent this often (and when 
 DOMUS_LINK_VALUE_FIELDS = ("room_temp", "humidity", "dew_point", "temp1", "temp2")
 #: ... and the On/Off ones: heating status and the four spare outputs
 DOMUS_LINK_SWITCH_FIELDS = ("heating", "out1", "out2", "out3", "out4")
-DOMUS_LINK_FIELDS = DOMUS_LINK_VALUE_FIELDS + DOMUS_LINK_SWITCH_FIELDS
+#: ... and the set point, the only one kept in step both ways (the user changes it on the device)
+DOMUS_LINK_SETPOINT = "setpoint"
+DOMUS_LINK_FIELDS = (DOMUS_LINK_SETPOINT, *DOMUS_LINK_VALUE_FIELDS, *DOMUS_LINK_SWITCH_FIELDS)
+#: set points outside this range (°C) are "not set" and never copied to the other side
+SETPOINT_MIN = 5.0
+SETPOINT_MAX = 35.0
 #: while the serial port / gateway is unreachable, retry with a growing delay up to this
 LINK_RETRY_MAX_SECONDS = 60
 

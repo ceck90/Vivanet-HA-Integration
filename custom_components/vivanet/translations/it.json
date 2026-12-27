@@ -134,8 +134,9 @@
       },
       "domus_links": {
         "title": "Valori del room controller per \"{name}\"",
-        "description": "Il room controller (Domus) all'indirizzo {address} non misura né comanda nulla da solo: questi valori li invia Home Assistant. Scegli l'entità che fornisce ciascuno, oppure lascia vuoto per non inviarlo. Il valore viene inviato quando l'entità cambia, ogni 5 minuti e quando il dispositivo torna online. Le temperature sono convertite in °C; i campi On/Off seguono gli stati acceso/spento. Finché un valore non viene inviato, il dispositivo riporta 0 (spento).",
+        "description": "Il room controller (Domus) all'indirizzo {address} non misura né comanda nulla da solo: questi valori li invia Home Assistant. Scegli l'entità che fornisce ciascuno, oppure lascia vuoto per non inviarlo. Il valore viene inviato quando l'entità cambia, ogni 5 minuti e quando il dispositivo torna online. Le temperature sono convertite in °C; i campi On/Off seguono gli stati acceso/spento. Finché un valore non viene inviato, il dispositivo riporta 0 (spento). Il setpoint funziona nei due sensi: una modifica sul dispositivo viene scritta nell'entità collegata (climate o number) e viceversa; all'avvio e quando il dispositivo torna online vale l'entità.",
         "data": {
+          "setpoint": "Setpoint (nei due sensi)",
           "room_temp": "Temperatura ambiente",
           "humidity": "Umidità ambiente",
           "dew_point": "Punto di rugiada",

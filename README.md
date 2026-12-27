@@ -129,7 +129,11 @@ You can write them in two ways:
 - **Write the entities yourself** (`number.set_value`, `switch.turn_on`/`turn_off`), e.g. from an
   automation.
 
-The set point of the room (`climate`) is written the same way.
+The **set point** can also be changed on the device, so its link works **both ways**: pick a
+`climate`, `number` or `input_number` in *Room controller values*. A change on the device is written
+to that entity, and a change of the entity is written to the device (°F is converted). At start and
+when the device comes back online the entity wins. Values outside 5-35 °C are not copied. Without a
+link, the set point is changed with the `climate` entity of the room controller.
 
 > The protocol document marks room temperature, humidity, dew point and the heating status as
 > "read-only" in the text of the Domus command, but the same page defines write flags for them. This

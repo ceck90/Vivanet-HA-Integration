@@ -15,7 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import VivaNetConfigEntry
-from .const import CONF_DOMUS
+from .const import CONF_DOMUS, SETPOINT_MAX, SETPOINT_MIN
 from .entity import VivaNetEntity
 
 PARALLEL_UPDATES = 1
@@ -40,8 +40,8 @@ class VivaNetClimate(VivaNetEntity, ClimateEntity):
     _attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE
     _attr_hvac_modes = [HVACMode.HEAT]
     _attr_hvac_mode = HVACMode.HEAT
-    _attr_min_temp = 5.0
-    _attr_max_temp = 35.0
+    _attr_min_temp = SETPOINT_MIN
+    _attr_max_temp = SETPOINT_MAX
     _attr_target_temperature_step = 0.5
 
     def __init__(self, coordinator, device) -> None:

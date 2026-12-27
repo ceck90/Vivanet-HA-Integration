@@ -36,7 +36,7 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import VivaNetCoordinator
-from .domus_links import async_setup_domus_links
+from .domus_links import async_setup_domus_links, async_setup_setpoint_links
 from .const import supports_v3_features
 from .entity import node_device_info
 from .issues import async_delete_name_issues, async_sync_name_issues
@@ -136,6 +136,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: VivaNetConfigEntry) -> b
     async_sync_name_issues(hass, entry.entry_id, entry.title, devices)
 
     entry.async_on_unload(async_setup_domus_links(hass, coordinator))
+    entry.async_on_unload(async_setup_setpoint_links(hass, coordinator))
 
     if v3 and (weather_entity := options.get(CONF_WEATHER_ENTITY)):
         entry.async_on_unload(async_setup_weather_push(hass, bus, weather_entity))
